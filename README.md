@@ -1,0 +1,61 @@
+# _bEtaMobiX — Sankofa Digital Multi-Device PWA QA Studio
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](LICENSE)
+[![CI Build](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml/badge.svg)](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml)
+[![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
+
+`_bEtaMobiX` is a full-stack mobile, tablet, desktop, and PWA testing & executive audit studio built for **Sankofa Digital**. It combines multiperspective UX/security auditing, a 3-face stealth device emulator, a structured Custom Test Studio + Prompt Generator carousel, remote test execution, downloadable HTML/Markdown/JSON audit reports, and physical Android ADB + Apple iOS device bridging.
+
+> **Live Cloud Deployment:** _Pending first Vercel production deploy URL verification._
+
+---
+
+## Core Workspaces
+
+1. **Executive Audit & Multiperspective Critic Loop:**
+   Before/after KPI dashboard measuring Cold-Start Stealth, Zero-Knowledge Hygiene, First-Time Utility Conversion, Duress & 0ms Panic Coherency, WCAG 2.2 AA Accessibility, and QA Coverage across four critical personas (**Competitors**, **Tech-Centric User**, **First-Time Tech User**, and **Highly Volatile Survivor**).
+2. **Device Emulator & 3-Face Workbench:**
+   Interactive Android (`360×800`), iPhone Safari (`390×844`), Tablet (`768×1024`), and Desktop (`1280×800`) frames with portrait/landscape toggle and controlled pre-mount switching across active candidate faces:
+   - **Face 1 (`?face=1`):** PowerCalc SA (Default utility calculator + onboarding)
+   - **Face 2 (`?face=2`):** Well of Christ · Kingsmen Player (PowerCalc onboarding isolated/suppressed)
+   - **Face 4 (`?face=4`):** App Launcher (SA-contextualized design staged)
+3. **Custom Test Studio & 5–10 Question Clarification Carousel:**
+   Accepts simple user test descriptions, launches a fixed-dimension structured clarification carousel (`Yes/No`, `True/False`, `Single Select`, `Checkboxes` with Cancel/Reset/Next + `localStorage` draft resume), and deterministically compiles an actionable **Test Scope Prompt** plus executable Cypress & Vitest coverage.
+4. **Automated Test Runner (Hybrid Cloud Probe + Local Vitest/Cypress):**
+   - **On Vercel Cloud (`api/index.mjs`):** Executes real live HTTP probes verifying homepage viewport/meta, edge security headers, PWA manifest forensic stealth hygiene, and `?face=1/2/4` routing, and renders downloadable HTML/Markdown/JSON reports via `POST /api/reports/render`.
+   - **On Local Host (`server/index.mjs`):** Executes full Vitest (`unit`, `api`, `routing`, `a11y`, `security`, `qa`) and multi-device Cypress E2E (`e2e`) suites with WebSocket log streaming.
+5. **USB & IP Device Lab (Android ADB + Apple iOS Bridge):**
+   Detects USB/Wi-Fi `adb` devices, supports `adb connect <ip>:5555` and `adb reverse tcp:4170 tcp:4170`, guides iOS Safari Web Inspector setup, and generates a scannable QR code for testing from any phone worldwide.
+6. **UAT Criteria Matrix:**
+   Persona-indexed acceptance matrix mapped directly to automated Vitest & Cypress test files.
+
+---
+
+## Quick Start
+
+### Option A: Use the Live Cloud Studio on Vercel
+Open the Vercel deployment directly in any desktop or mobile browser to inspect the Executive Audit, switch faces inside the Device Emulator, build Custom Tests via the Question Carousel, run Cloud Live Probes, and download HTML/Markdown/JSON stakeholder reports.
+
+### Option B: Run Locally (Full Hardware ADB, Vitest & Cypress Runner)
+
+```powershell
+git clone https://github.com/Sankofa-Digital-Studio/bEtaMobiX.git
+cd bEtaMobiX
+npm install
+npm run build
+npm start
+```
+
+Open `http://127.0.0.1:4170` locally or scan the LAN / tunnel QR code shown under **USB / IP ADB & iOS Lab** (supports Tailscale Funnel, Cloudflare Quick Tunnel, or ngrok).
+
+---
+
+## Governance & Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Contributing Guidelines](CONTRIBUTING.md)
+- [Security Policy & Responsible Disclosure](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Support & Troubleshooting](SUPPORT.md)
+- [Changelog](CHANGELOG.md)
+- [MIT License](LICENSE)

@@ -1,0 +1,32 @@
+name: Feature Request
+description: Propose a new Sankofa PWA candidate, emulator face, question-bank rule, or QA check.
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Studio Area
+      options:
+        - Executive Audit & Critic Loop
+        - Device Emulator & Faces
+        - Custom Test Studio & Question Bank Carousel
+        - Remote Automated Test Runner / Cloud Probe
+        - USB / IP ADB & iOS Device Lab
+        - New Sankofa PWA Ingestion Candidate
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What QA problem or user persona gap does this solve?
+      description: Reference the affected audience (Competitors, Tech-Centric, First-Time Tech User, or Highly Volatile Survivor).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution & Acceptance Criteria
+      placeholder: Describe the deterministic inputs, assertions, or UI workflow needed.
+    validations:
+      required: true

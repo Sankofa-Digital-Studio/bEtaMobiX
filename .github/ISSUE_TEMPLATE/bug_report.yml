@@ -1,0 +1,60 @@
+name: Bug Report
+description: Report a defect in _bEtaMobiX Studio, the 3-Face Emulator, Custom Test Carousel, or ADB/iOS Bridge.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue in `_bEtaMobiX`. **Do not report security or survivor-safety bypasses here** — follow `SECURITY.md` privately instead.
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Runtime Environment
+      options:
+        - Vercel Cloud Deployment (Cloud Live Probe)
+        - Local Workstation (npm start / LAN / Tunnel)
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Target Device / Viewport
+      options:
+        - Android (360×800 / Physical ADB)
+        - iOS Safari (390×844 / Physical iPhone)
+        - Tablet (768×1024)
+        - Desktop (1280×800 / 1440×900)
+    validations:
+      required: true
+  - type: dropdown
+    id: face
+    attributes:
+      label: Active Candidate Face
+      options:
+        - "Face 1: PowerCalc SA (?face=1)"
+        - "Face 2: Well of Christ · Kingsmen Player (?face=2)"
+        - "Face 4: App Launcher (?face=4)"
+        - "Not Applicable / Studio UI"
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected vs. actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open tab '...'
+        2. Select device profile '...'
+        3. Observe error '...'
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console / Runner Output
+      render: text

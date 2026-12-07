@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to `_bEtaMobiX` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.2.0] - 2026-12-07
+
+### Added
+- **Vercel Serverless API (`api/index.mjs` & `vercel.json`):** Added full hybrid serverless backend executing real Cloud Live Probes (HTML/viewport checks, edge security headers, PWA manifest forensic stealth verification, and 3-face routing checks) with stateless report rendering (`POST /api/reports/render`).
+- **Cloud Persistence & Fallback:** Updated `App.tsx`, `CustomTestStudioView.tsx`, `TestRunnerView.tsx`, `EmulatorWorkbenchView.tsx`, and `DeviceLabView.tsx` to detect `runtimeMode === "vercel-cloud"`, persist custom tests and runs in `localStorage`, and export HTML/MD/JSON reports across cold starts.
+- **GitHub Community Standards & CI:** Added MIT `LICENSE`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, structured YAML issue forms, PR template, architecture docs, and GitHub Actions build CI.
+
+## [1.1.0] - 2026-12-07
+
+### Added
+- **Custom Test Studio & Scope Prompt Generator:** Deterministic compiler (`server/customTestEngine.mjs`) converting plain-English QA goals into actionable verification contracts and executable Cypress/Vitest specs.
+- **5–10 Question Clarification Carousel (`TestScopeCarouselModal.tsx`):** Fixed-dimension (`680×560`) structured wizard (`Yes/No`, `True/False`, `Single Select`, `Checkboxes`) with Cancel, Reset, Back, Next, and `localStorage` draft resume.
+- **3-Face Emulator Isolation:** Fixed `?face=1` (PowerCalc SA), `?face=2` (Well of Christ · Kingsmen Player), and `?face=4` (App Launcher) switching with PowerCalc onboarding strictly isolated to `?face=1`.
+
+## [1.0.0] - 2026-12-07
+
+### Added
+- Initial release of `_bEtaMobiX` Studio with Executive Audit & Multiperspective Critic Loop, Multi-Device Emulator Workbench, Remote Automated Test Runner (`vitest` + `cypress` with WebSocket telemetry), HTML/Markdown/JSON audit report exports, and USB/IP Android ADB + Apple iOS Lab.

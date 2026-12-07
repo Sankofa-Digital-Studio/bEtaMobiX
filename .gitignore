@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build & deployment output
+dist/
+.vercel/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Runtime local test run & custom prompt persistence
+server/data/*.json
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini

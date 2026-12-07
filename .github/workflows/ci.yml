@@ -1,0 +1,35 @@
+name: _bEtaMobiX CI Build & Verification Gate
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  build-and-check:
+    name: Build TypeScript/Vite & Check Node Modules
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Syntax check serverless & local servers
+        run: |
+          node --check api/index.mjs
+          node --check server/index.mjs
+          node --check server/customTestEngine.mjs
+          node --check server/reportGenerator.mjs
+
+      - name: Build production client bundle
+        run: npm run build
