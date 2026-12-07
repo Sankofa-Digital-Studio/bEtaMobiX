@@ -2,11 +2,12 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](LICENSE)
 [![CI Build](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml/badge.svg)](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml)
+[![Vercel Production](https://img.shields.io/badge/Vercel-Live%20Studio-000000?logo=vercel)](https://betamobix.vercel.app)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
 
 `_bEtaMobiX` is a full-stack mobile, tablet, desktop, and PWA testing & executive audit studio built for **Sankofa Digital**. It combines multiperspective UX/security auditing, a 3-face stealth device emulator, a structured Custom Test Studio + Prompt Generator carousel, remote test execution, downloadable HTML/Markdown/JSON audit reports, and physical Android ADB + Apple iOS device bridging.
 
-> **Live Cloud Deployment:** _Pending first Vercel production deploy URL verification._
+> **Live Cloud Deployment:** [https://betamobix.vercel.app](https://betamobix.vercel.app)
 
 ---
 
