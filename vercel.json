@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "server/{auditData,reportGenerator,customTestEngine}.mjs",
+      "includeFiles": "server/**",
       "maxDuration": 30
     }
   },

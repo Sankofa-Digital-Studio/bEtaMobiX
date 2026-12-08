@@ -5,7 +5,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
-import { UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
+import { DEFAULT_APP_ID, getAppById, listAppSummaries, validateTargetUrl } from "./appsRegistry.mjs";
+import { createStudioApp } from "./createStudioApp.mjs";
 import {
   connectAdbIp,
   enableAdbTcpIp,
@@ -14,8 +15,6 @@ import {
   reverseAdbPort,
   scanConnectedDevices,
 } from "./deviceBridge.mjs";
-import { renderRunReportHtml, renderRunReportMarkdown } from "./reportGenerator.mjs";
-import { compileCustomTest } from "./customTestEngine.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -23,7 +22,8 @@ const DATA_DIR = path.join(__dirname, "data");
 const RUNS_FILE = path.join(DATA_DIR, "runs.json");
 const CUSTOM_TESTS_FILE = path.join(DATA_DIR, "custom-tests.json");
 const DIST_DIR = path.join(ROOT_DIR, "dist");
-const CANDIDATE_DIST_DIR = path.join(UMK_COMMERCIAL_AUDIT.webPath, "dist");
+const DEFAULT_APP = getAppById(DEFAULT_APP_ID);
+const CANDIDATE_DIST_DIR = DEFAULT_APP?.webPath ? path.join(DEFAULT_APP.webPath, "dist") : "";
 
 const PORT = Number(process.env.PORT || 4170);
 const PREVIEW_PORT = Number(process.env.PREVIEW_PORT || 4174);
@@ -53,70 +53,14 @@ function saveCustomTests(testsList) {
 const runs = loadJsonArray(RUNS_FILE);
 const customTests = loadJsonArray(CUSTOM_TESTS_FILE);
 
-const app = express();
-app.use(express.json({ limit: "1mb" }));
-
-// Security headers for Studio console
-app.use((req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "no-referrer");
-  if (!req.path.startsWith("/api/emulator/proxy")) {
-    res.setHeader("X-Frame-Options", "SAMEORIGIN");
-  }
-  next();
-});
-
-const ALLOWED_PROXY_HOSTS = new Set([
-  "127.0.0.1",
-  "localhost",
-  "umk-commercial.vercel.app",
-  "senatla-ops-uat.vercel.app",
-  "nated-computelab.vercel.app",
-  "sankofa-aplus-mastery.vercel.app",
-]);
-
-function isOriginAllowed(origin) {
-  if (!origin) return true;
-  try {
-    const u = new URL(origin);
-    const customOrigin = process.env.BETAMOBIX_PUBLIC_ORIGIN?.trim();
-    if (customOrigin && origin === customOrigin) return true;
-    if (u.hostname === "localhost" || u.hostname === "127.0.0.1") return true;
-    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname)) return true;
-    if (u.hostname.endsWith(".ts.net") || u.hostname.endsWith(".trycloudflare.com") || u.hostname.endsWith(".ngrok-free.app")) {
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
-const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
-const clients = new Set();
-
-server.on("upgrade", (req, socket, head) => {
-  socket.on("error", () => {});
-  const origin = req.headers.origin;
-  if (!origin || !isOriginAllowed(origin)) {
-    socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-    return;
-  }
-  wss.handleUpgrade(req, socket, head, (ws) => {
-    clients.add(ws);
-    ws.on("close", () => clients.delete(ws));
-  });
-});
-
-function broadcast(event) {
-  const payload = JSON.stringify(event);
-  for (const ws of clients) {
-    if (ws.readyState === 1) {
-      ws.send(payload);
-    }
-  }
-}
+const SUITE_SCRIPT_MAP = {
+  unit: "test:unit",
+  api: "test:api",
+  routing: "test:routing",
+  a11y: "test:a11y",
+  security: "test:security",
+  qa: "test:qa",
+};
 
 function parseVitestCounts(output) {
   const clean = String(output || "").replace(/\x1B\[[0-9;]*m/g, "");
@@ -175,24 +119,43 @@ function spawnAsync(cmd, args, cwd, onLine) {
   });
 }
 
-const SUITE_SCRIPT_MAP = {
-  unit: "test:unit",
-  api: "test:api",
-  routing: "test:routing",
-  a11y: "test:a11y",
-  security: "test:security",
-  qa: "test:qa",
-};
+const clients = new Set();
+function broadcast(event) {
+  const payload = JSON.stringify(event);
+  for (const ws of clients) {
+    if (ws.readyState === 1) {
+      ws.send(payload);
+    }
+  }
+}
 
-async function executeRun(run) {
-  const webPath = UMK_COMMERCIAL_AUDIT.webPath;
+async function executeRun(run, appProfile) {
   const pushLog = (line) => {
     run.logs.push(line);
     if (run.logs.length > 600) run.logs.shift();
     broadcast({ type: "run_log", runId: run.id, line });
   };
 
-  pushLog(`[bEtaMobiX] Starting run ${run.id} (${run.deviceProfile} / ${run.targetMode})`);
+  if (!appProfile?.webPath || !fs.existsSync(appProfile.webPath)) {
+    pushLog(
+      `[bEtaMobiX] ${appProfile?.name || run.appId} is staged without a configured local workspace checkout (webPath). Use Cloud Live Probe or register its local webPath in server/appsRegistry.mjs.`
+    );
+    run.results.push({
+      suite: "local-workspace",
+      status: "FAILED",
+      passed: 0,
+      failed: 1,
+      durationMs: 0,
+    });
+    run.status = "FAILED";
+    run.finishedAt = new Date().toISOString();
+    saveRuns(runs);
+    broadcast({ type: "run_complete", run });
+    return;
+  }
+
+  const webPath = appProfile.webPath;
+  pushLog(`[bEtaMobiX] Starting run ${run.id} for ${appProfile.name} (${run.deviceProfile} / ${run.targetMode})`);
   broadcast({ type: "run_status", run });
 
   let anyFailed = false;
@@ -258,77 +221,44 @@ async function executeRun(run) {
   broadcast({ type: "run_complete", run });
 }
 
-app.get("/api/studio/info", (req, res) => {
-  const lan = getLanAddresses();
-  const primaryLan = lan[0]?.address || "127.0.0.1";
-  const reqHost = (req.headers.host || `127.0.0.1:${PORT}`).split(":")[0];
-  res.json({
-    runtimeMode: "local-host",
-    studioName: "_bEtaMobiX Studio",
-    version: "1.2.0",
-    port: PORT,
-    previewPort: PREVIEW_PORT,
-    localUrl: `http://127.0.0.1:${PORT}`,
-    localDistPreviewUrl: `http://${reqHost}:${PREVIEW_PORT}`,
-    lanUrls: lan.map((n) => `http://${n.address}:${PORT}`),
-    primaryShareUrl: `http://${primaryLan}:${PORT}`,
-    remoteExposureCommands: {
-      cloudflareTunnel: `cloudflared tunnel --url http://127.0.0.1:${PORT}`,
-      tailscaleFunnel: `tailscale funnel ${PORT}`,
-      ngrok: `ngrok http ${PORT}`,
-    },
-    stagedApps: UMK_COMMERCIAL_AUDIT.stagedApps,
-  });
-});
-
-app.get("/api/custom-tests", (_req, res) => {
-  res.json({ tests: customTests });
-});
-
-app.post("/api/custom-tests", (req, res) => {
-  const { title = "", userText = "", answers = {} } = req.body || {};
-  if (!String(userText || "").trim() && !String(title || "").trim()) {
-    return res.status(400).json({ error: "Provide a test description or title." });
-  }
-  const id = `ct-${Date.now()}`;
-  const compiled = compileCustomTest({ id, title, userText, answers });
-  const record = {
-    id,
-    ...compiled,
-    createdAt: new Date().toISOString(),
-  };
-  customTests.unshift(record);
-  saveCustomTests(customTests);
-  return res.status(201).json({ test: record });
-});
-
-app.delete("/api/custom-tests/:id", (req, res) => {
-  const idx = customTests.findIndex((t) => t.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: "Custom test not found." });
-  customTests.splice(idx, 1);
-  saveCustomTests(customTests);
-  return res.json({ deleted: true });
-});
-
-async function executeCustomRun(run, customTest) {
-  const webPath = UMK_COMMERCIAL_AUDIT.webPath;
+async function executeCustomRun(run, customTest, appProfile) {
   const pushLog = (line) => {
     run.logs.push(line);
     if (run.logs.length > 600) run.logs.shift();
     broadcast({ type: "run_log", runId: run.id, line });
   };
 
+  if (!appProfile?.webPath || !fs.existsSync(appProfile.webPath)) {
+    pushLog(
+      `[bEtaMobiX] Custom Cypress runner unavailable for ${appProfile?.name || run.appId}: no local webPath registered.`
+    );
+    run.results.push({
+      suite: "local-workspace",
+      status: "FAILED",
+      passed: 0,
+      failed: 1,
+      durationMs: 0,
+    });
+    run.status = "FAILED";
+    run.finishedAt = new Date().toISOString();
+    saveRuns(runs);
+    broadcast({ type: "run_complete", run });
+    return;
+  }
+
+  const webPath = appProfile.webPath;
   pushLog(`[bEtaMobiX] Starting Custom Test "${customTest.title}" (${run.id})`);
   broadcast({ type: "run_status", run });
 
   let anyFailed = false;
 
   if (customTest.executionMode !== "vitest_only") {
-    const tempSpecName = `__betamobix_custom_${customTest.id}.cy.ts`;
+    const safeSlugId = String(customTest.id || Date.now()).replace(/[^a-zA-Z0-9_-]/g, "_");
+    const tempSpecName = `__betamobix_custom_${safeSlugId}.cy.ts`;
     const tempSpecPath = path.join(webPath, "cypress", "e2e", tempSpecName);
     const targetUrl =
       customTest.targetEnvironment === "live"
-        ? UMK_COMMERCIAL_AUDIT.liveUrl
+        ? appProfile.liveUrl
         : `http://127.0.0.1:${PREVIEW_PORT}`;
 
     try {
@@ -384,210 +314,101 @@ async function executeCustomRun(run, customTest) {
   broadcast({ type: "run_complete", run });
 }
 
-app.post("/api/custom-tests/:id/run", (req, res) => {
-  const customTest = customTests.find((t) => t.id === req.params.id);
-  if (!customTest) return res.status(404).json({ error: "Custom test not found." });
-
-  const run = {
-    id: `run-${Date.now()}`,
-    appId: "umk-commercial",
-    suites: [
-      ...(customTest.executionMode !== "vitest_only" ? ["custom-cypress"] : []),
-      ...(customTest.mappedVitestSuites || []),
-    ],
-    deviceProfile: (customTest.deviceProfiles || ["android"]).join(", "),
-    targetMode: "custom-prompt",
-    targetUrl:
-      customTest.targetEnvironment === "live"
-        ? UMK_COMMERCIAL_AUDIT.liveUrl
-        : `http://127.0.0.1:${PREVIEW_PORT}`,
-    scenario: `Custom: ${customTest.title}`,
-    triggeredFrom: req.headers.origin || req.ip,
-    status: "RUNNING",
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    results: [],
-    logs: [],
-  };
-
-  runs.unshift(run);
-  saveRuns(runs);
-
-  executeCustomRun(run, customTest).catch((err) => {
-    run.status = "FAILED";
-    run.logs.push(String(err));
-    run.finishedAt = new Date().toISOString();
+const app = createStudioApp({
+  runtimeMode: "local-host",
+  getStudioInfo(req) {
+    const lan = getLanAddresses();
+    const primaryLan = lan[0]?.address || "127.0.0.1";
+    const reqHost = (req.headers.host || `127.0.0.1:${PORT}`).split(":")[0];
+    return {
+      runtimeMode: "local-host",
+      studioName: "_bEtaMobiX Studio",
+      version: "1.3.0",
+      port: PORT,
+      previewPort: PREVIEW_PORT,
+      localUrl: `http://127.0.0.1:${PORT}`,
+      localDistPreviewUrl: `http://${reqHost}:${PREVIEW_PORT}`,
+      lanUrls: lan.map((n) => `http://${n.address}:${PORT}`),
+      primaryShareUrl: `http://${primaryLan}:${PORT}`,
+      remoteExposureCommands: {
+        cloudflareTunnel: `cloudflared tunnel --url http://127.0.0.1:${PORT}`,
+        tailscaleFunnel: `tailscale funnel ${PORT}`,
+        ngrok: `ngrok http ${PORT}`,
+      },
+    };
+  },
+  getRuns: () => runs,
+  getRunById: (id) => runs.find((r) => r.id === id) || null,
+  getCustomTests: () => customTests,
+  addCustomTest(record) {
+    customTests.unshift(record);
+    saveCustomTests(customTests);
+  },
+  deleteCustomTest(id) {
+    const idx = customTests.findIndex((t) => t.id === id);
+    if (idx === -1) return false;
+    customTests.splice(idx, 1);
+    saveCustomTests(customTests);
+    return true;
+  },
+  getCustomTestById: (id) => customTests.find((t) => t.id === id) || null,
+  async executeStandardRun(run, appProfile) {
+    runs.unshift(run);
     saveRuns(runs);
-    broadcast({ type: "run_complete", run });
-  });
-
-  return res.status(202).json({ run });
-});
-
-app.get("/api/audit/umk-commercial", (_req, res) => {
-  res.json(UMK_COMMERCIAL_AUDIT);
-});
-
-app.get("/api/runs", (_req, res) => {
-  res.json({ runs });
-});
-
-app.post("/api/runs/execute", (req, res) => {
-  const {
-    appId = "umk-commercial",
-    suites = ["security", "a11y", "api", "routing", "qa"],
-    deviceProfile = "android",
-    targetMode = "emulated",
-    targetUrl = UMK_COMMERCIAL_AUDIT.localPreviewUrl,
-    deviceSerial = "",
-    scenario = "Baseline Multi-Perspective Audit",
-  } = req.body || {};
-
-  const validSuites = (Array.isArray(suites) ? suites : []).filter(
-    (s) => s === "e2e" || Boolean(SUITE_SCRIPT_MAP[s])
-  );
-  if (validSuites.length === 0) {
-    return res.status(400).json({ error: "Select at least one valid test suite." });
-  }
-
-  const run = {
-    id: `run-${Date.now()}`,
-    appId,
-    suites: validSuites,
-    deviceProfile,
-    targetMode,
-    targetUrl,
-    deviceSerial,
-    scenario,
-    triggeredFrom: req.headers.origin || req.ip,
-    status: "RUNNING",
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    results: [],
-    logs: [],
-  };
-
-  runs.unshift(run);
-  saveRuns(runs);
-
-  // Run asynchronously; stream progress via WebSocket
-  executeRun(run).catch((err) => {
-    run.status = "FAILED";
-    run.logs.push(String(err));
-    run.finishedAt = new Date().toISOString();
-    saveRuns(runs);
-    broadcast({ type: "run_complete", run });
-  });
-
-  return res.status(202).json({ run });
-});
-
-function sendRenderedReport(res, run, formatRaw) {
-  const format = String(formatRaw || "html").toLowerCase();
-  if (format === "json") {
-    res.setHeader("Content-Disposition", `attachment; filename="${run.id}-audit.json"`);
-    return res.json({ run, audit: UMK_COMMERCIAL_AUDIT });
-  }
-  if (format === "md" || format === "markdown") {
-    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${run.id}-audit.md"`);
-    return res.send(renderRunReportMarkdown(run, UMK_COMMERCIAL_AUDIT));
-  }
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  return res.send(renderRunReportHtml(run, UMK_COMMERCIAL_AUDIT));
-}
-
-app.get("/api/runs/:id/report", (req, res) => {
-  const run = runs.find((r) => r.id === req.params.id);
-  if (!run) return res.status(404).json({ error: "Run not found" });
-  return sendRenderedReport(res, run, req.query.format);
-});
-
-app.post("/api/reports/render", (req, res) => {
-  const { run, format = "html" } = req.body || {};
-  if (!run || typeof run !== "object" || !run.id) {
-    return res.status(400).json({ error: "Provide a valid run object to render." });
-  }
-  return sendRenderedReport(res, run, format);
-});
-
-app.get("/api/devices/scan", async (_req, res) => {
-  const status = await scanConnectedDevices();
-  res.json(status);
-});
-
-app.post("/api/devices/adb/connect", async (req, res) => {
-  try {
-    const result = await connectAdbIp(req.body?.ip, req.body?.port);
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ ok: false, stderr: String(err?.message || err) });
-  }
-});
-
-app.post("/api/devices/adb/tcpip", async (req, res) => {
-  const result = await enableAdbTcpIp(req.body?.serial, req.body?.port);
-  res.json(result);
-});
-
-app.post("/api/devices/adb/reverse", async (req, res) => {
-  const result = await reverseAdbPort(req.body?.serial, req.body?.remotePort || PORT, PORT);
-  res.json(result);
-});
-
-app.post("/api/devices/adb/launch", async (req, res) => {
-  try {
-    const result = await launchUrlOnAdbDevice(req.body?.serial, req.body?.url || UMK_COMMERCIAL_AUDIT.liveUrl);
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ ok: false, stderr: String(err?.message || err) });
-  }
-});
-
-// Controlled QA Preview Proxy for allowlisted Sankofa PWAs so X-Frame-Options: DENY stays strict in production
-app.get("/api/emulator/proxy", async (req, res) => {
-  try {
-    const target = new URL(String(req.query.url || ""));
-    if (!["http:", "https:"].includes(target.protocol) || !ALLOWED_PROXY_HOSTS.has(target.hostname)) {
-      return res.status(403).send("Target host is not in the _bEtaMobiX QA allowlist.");
+    executeRun(run, appProfile).catch((err) => {
+      run.status = "FAILED";
+      run.logs.push(String(err));
+      run.finishedAt = new Date().toISOString();
+      saveRuns(runs);
+      broadcast({ type: "run_complete", run });
+    });
+    return { run, statusCode: 202 };
+  },
+  async executeCustomTestRun(run, customTest, appProfile) {
+    if (customTest.targetEnvironment !== "live" && appProfile.localPreviewUrl) {
+      run.targetUrl = `http://127.0.0.1:${PREVIEW_PORT}`;
     }
-    const upstream = await fetch(target.toString());
-    const contentType = upstream.headers.get("content-type") || "text/html; charset=utf-8";
-    res.setHeader("Content-Type", contentType);
-    if (contentType.includes("text/html")) {
-      let html = await upstream.text();
-      const faceParam = target.searchParams.get("face");
-      const faceMap = {
-        "1": "MUNICIPAL_PREPAID",
-        "2": "MUSIC_PLAYER",
-        "4": "ANDROID_LAUNCHER",
-      };
-      const resolvedFace = faceParam ? faceMap[faceParam.trim()] || "MUNICIPAL_PREPAID" : null;
-      const bootstrapScript = `<script>
-(function(){
-  try {
-    var face = ${JSON.stringify(resolvedFace)};
-    if (face) {
-      localStorage.setItem("pcalc_display_profile", face);
-      localStorage.setItem("umkhuseli_active_disguise", face);
-      if (face !== "MUNICIPAL_PREPAID") {
-        localStorage.setItem("pcalc_briefing_seen", "true");
-        localStorage.setItem("umkhuseli_safety_briefing_seen", "true");
-        localStorage.setItem("pcalc_ios_install_dismissed", "true");
-        localStorage.setItem("umkhuseli_ios_install_dismissed", "true");
+    runs.unshift(run);
+    saveRuns(runs);
+    executeCustomRun(run, customTest, appProfile).catch((err) => {
+      run.status = "FAILED";
+      run.logs.push(String(err));
+      run.finishedAt = new Date().toISOString();
+      saveRuns(runs);
+      broadcast({ type: "run_complete", run });
+    });
+    return { run, statusCode: 202 };
+  },
+  scanDevices: () => scanConnectedDevices(),
+  async handleAdbAction(action, req, res) {
+    try {
+      if (action === "connect") {
+        const result = await connectAdbIp(req.body?.ip, req.body?.port);
+        return res.json(result);
       }
+      if (action === "tcpip") {
+        const result = await enableAdbTcpIp(req.body?.serial, req.body?.port);
+        return res.json(result);
+      }
+      if (action === "reverse") {
+        const result = await reverseAdbPort(req.body?.serial, req.body?.remotePort || PORT, PORT);
+        return res.json(result);
+      }
+      if (action === "launch") {
+        const defaultUrl = listAppSummaries()[0]?.liveUrl || "https://umk-commercial.vercel.app/";
+        const rawUrl = req.body?.url || defaultUrl;
+        const check = validateTargetUrl(rawUrl, "local-host");
+        if (!check.ok) {
+          return res.status(check.status).json({ ok: false, stderr: check.error });
+        }
+        const result = await launchUrlOnAdbDevice(req.body?.serial, check.url.toString());
+        return res.json(result);
+      }
+      return res.status(404).json({ ok: false, stderr: `Unknown ADB action: ${action}` });
+    } catch (err) {
+      return res.status(400).json({ ok: false, stderr: String(err?.message || err) });
     }
-  } catch (e) {}
-})();
-</script>`;
-      html = html.replace("<head>", `<head><base href="${target.origin}/" />${bootstrapScript}`);
-      return res.send(html);
-    }
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    return res.send(buf);
-  } catch (err) {
-    return res.status(502).send(`QA preview proxy unable to reach target: ${String(err?.message || err)}`);
-  }
+  },
 });
 
 if (fs.existsSync(DIST_DIR)) {
@@ -598,17 +419,54 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    const customOrigin = process.env.BETAMOBIX_PUBLIC_ORIGIN?.trim();
+    if (customOrigin && origin === customOrigin) return true;
+    if (u.hostname === "localhost" || u.hostname === "127.0.0.1") return true;
+    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname)) return true;
+    if (
+      u.hostname.endsWith(".ts.net") ||
+      u.hostname.endsWith(".trycloudflare.com") ||
+      u.hostname.endsWith(".ngrok-free.app")
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true });
+
+server.on("upgrade", (req, socket, head) => {
+  socket.on("error", () => {});
+  const origin = req.headers.origin;
+  if (!origin || !isOriginAllowed(origin)) {
+    socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    clients.add(ws);
+    ws.on("close", () => clients.delete(ws));
+  });
+});
+
 server.listen(PORT, HOST, () => {
   console.log(`_bEtaMobiX Studio running at http://127.0.0.1:${PORT}`);
 });
 
-// Dedicated local QA Preview server for hardened candidate build (no X-Frame-Options block on QA preview port)
+// Dedicated local QA Preview server for primary local candidate build
 const previewApp = express();
 previewApp.use((_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
 });
-if (fs.existsSync(CANDIDATE_DIST_DIR)) {
+if (CANDIDATE_DIST_DIR && fs.existsSync(CANDIDATE_DIST_DIR)) {
   previewApp.use(express.static(CANDIDATE_DIST_DIR));
   previewApp.get("*", (req, res) => {
     if (req.path.startsWith("/_vercel/") || req.path.startsWith("/assets/") || path.extname(req.path)) {

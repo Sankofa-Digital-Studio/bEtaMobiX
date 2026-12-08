@@ -1,0 +1,267 @@
+import { UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
+
+export const DEFAULT_APP_ID = "umk-commercial";
+
+const UMK_MANIFEST_FORBIDDEN_TOKENS = [
+  "covert_sos",
+  "distress_hotline",
+  "umkhuseli",
+  "gbv",
+  "panic_button",
+];
+
+/**
+ * Single declarative registry for all Sankofa Digital PWAs managed in _bEtaMobiX.
+ * Proxy/probe host allowlists, routes, suites, and capability flags derive strictly from this array.
+ */
+export const APPS_REGISTRY = [
+  {
+    id: "umk-commercial",
+    name: "Umk-Commercial (PowerCalc SA)",
+    version: UMK_COMMERCIAL_AUDIT.version,
+    client: UMK_COMMERCIAL_AUDIT.client,
+    status: "INGESTED_AUDITED",
+    auditState: "AUDITED",
+    category: "Covert Safety PWA",
+    liveUrl: "https://umk-commercial.vercel.app/",
+    localPreviewUrl: "http://127.0.0.1:4173/",
+    repoPath: UMK_COMMERCIAL_AUDIT.repoPath,
+    webPath: UMK_COMMERCIAL_AUDIT.webPath,
+    branch: UMK_COMMERCIAL_AUDIT.branch,
+    routes: [
+      { id: "face-1", label: "Face 1 · PowerCalc SA (Default) — ?face=1", path: "/?face=1" },
+      { id: "face-2", label: "Face 2 · Well of Christ · Kingsmen Player — ?face=2", path: "/?face=2" },
+      { id: "face-4", label: "Face 4 · App Launcher (SA Redesign Staged) — ?face=4", path: "/?face=4" },
+    ],
+    quickRoutes: [
+      { label: "Support Shortcut", path: "/?diag=support-desk" },
+      { label: "Invalid Beacon", path: "/?track=invalid-token" },
+    ],
+    suites: ["security", "a11y", "api", "routing", "qa", "unit", "e2e"],
+    capabilities: {
+      multiFaceDisguise: true,
+      customCypressCompiler: true,
+      stealthManifestCheck: true,
+    },
+    manifestForbiddenTokens: UMK_MANIFEST_FORBIDDEN_TOKENS,
+    proxyBootstrap: "umk-faces",
+    audit: UMK_COMMERCIAL_AUDIT,
+  },
+  {
+    id: "senatla-ops-qa",
+    name: "SenatlaOps QA",
+    version: "staged",
+    client: "Sankofa Digital",
+    status: "STAGED_IN_PILOT_STORE",
+    auditState: "STAGED",
+    category: "Operations PWA",
+    liveUrl: "https://senatla-ops-uat.vercel.app/",
+    localPreviewUrl: null,
+    repoPath: null,
+    webPath: null,
+    branch: null,
+    routes: [{ id: "home", label: "Operations Home — /", path: "/" }],
+    quickRoutes: [],
+    suites: ["security", "a11y", "api", "routing", "qa"],
+    capabilities: {
+      multiFaceDisguise: false,
+      customCypressCompiler: false,
+      stealthManifestCheck: false,
+    },
+    manifestForbiddenTokens: [],
+    proxyBootstrap: null,
+    audit: null,
+  },
+  {
+    id: "sankofa-computelab",
+    name: "Sankofa ComputeLab",
+    version: "staged",
+    client: "Sankofa Digital",
+    status: "STAGED_IN_PILOT_STORE",
+    auditState: "STAGED",
+    category: "EdTech PWA",
+    liveUrl: "https://nated-computelab.vercel.app/",
+    localPreviewUrl: null,
+    repoPath: null,
+    webPath: null,
+    branch: null,
+    routes: [{ id: "home", label: "ComputeLab Home — /", path: "/" }],
+    quickRoutes: [],
+    suites: ["security", "a11y", "api", "routing", "qa"],
+    capabilities: {
+      multiFaceDisguise: false,
+      customCypressCompiler: false,
+      stealthManifestCheck: false,
+    },
+    manifestForbiddenTokens: [],
+    proxyBootstrap: null,
+    audit: null,
+  },
+  {
+    id: "sankofa-edulabs",
+    name: "Sankofa Digital Edu_Labs",
+    version: "staged",
+    client: "Sankofa Digital",
+    status: "STAGED_IN_PILOT_STORE",
+    auditState: "STAGED",
+    category: "EdTech PWA",
+    liveUrl: "https://sankofa-aplus-mastery.vercel.app/",
+    localPreviewUrl: null,
+    repoPath: null,
+    webPath: null,
+    branch: null,
+    routes: [{ id: "home", label: "A+ Mastery Home — /", path: "/" }],
+    quickRoutes: [],
+    suites: ["security", "a11y", "api", "routing", "qa"],
+    capabilities: {
+      multiFaceDisguise: false,
+      customCypressCompiler: false,
+      stealthManifestCheck: false,
+    },
+    manifestForbiddenTokens: [],
+    proxyBootstrap: null,
+    audit: null,
+  },
+];
+
+const APP_MAP = new Map(APPS_REGISTRY.map((app) => [app.id, app]));
+const HOST_APP_MAP = new Map(
+  APPS_REGISTRY.map((app) => [new URL(app.liveUrl).hostname.toLowerCase(), app])
+);
+
+export function getAppById(appId) {
+  const key = String(appId || "").trim().toLowerCase();
+  return APP_MAP.get(key) || null;
+}
+
+export function findAppByHostname(hostname) {
+  const host = String(hostname || "").trim().toLowerCase();
+  return HOST_APP_MAP.get(host) || null;
+}
+
+export function listAppSummaries() {
+  return APPS_REGISTRY.map((app) => ({
+    id: app.id,
+    name: app.name,
+    version: app.version,
+    client: app.client,
+    status: app.status,
+    auditState: app.auditState,
+    category: app.category,
+    liveUrl: app.liveUrl,
+    url: app.liveUrl,
+    localPreviewUrl: app.localPreviewUrl,
+    routes: app.routes,
+    quickRoutes: app.quickRoutes,
+    suites: app.suites,
+    capabilities: app.capabilities,
+  }));
+}
+
+export function getAllowedCloudHosts() {
+  return new Set(HOST_APP_MAP.keys());
+}
+
+export function getAllowedProxyHosts(runtimeMode = "vercel-cloud") {
+  const hosts = getAllowedCloudHosts();
+  if (runtimeMode === "local-host") {
+    hosts.add("127.0.0.1");
+    hosts.add("localhost");
+  }
+  return hosts;
+}
+
+export function validateTargetUrl(rawUrl, runtimeMode = "vercel-cloud") {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) {
+    return { ok: false, status: 400, error: "Target URL is required." };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, status: 400, error: `Invalid target URL: "${trimmed}"` };
+  }
+
+  if (parsed.username || parsed.password) {
+    return { ok: false, status: 403, error: "Target URLs containing credentials are rejected." };
+  }
+
+  if (runtimeMode === "vercel-cloud") {
+    if (parsed.protocol !== "https:") {
+      return { ok: false, status: 403, error: "Cloud runtime allows HTTPS targets only." };
+    }
+    if (parsed.port && parsed.port !== "443") {
+      return { ok: false, status: 403, error: "Custom ports are blocked in cloud runtime." };
+    }
+  } else if (!["http:", "https:"].includes(parsed.protocol)) {
+    return { ok: false, status: 403, error: "Only HTTP and HTTPS protocols are supported." };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const allowedHosts = getAllowedProxyHosts(runtimeMode);
+  if (!allowedHosts.has(host)) {
+    return {
+      ok: false,
+      status: 403,
+      error: `Target host "${host}" is not in the _bEtaMobiX registry allowlist.`,
+    };
+  }
+
+  return {
+    ok: true,
+    url: parsed,
+    app: findAppByHostname(host),
+  };
+}
+
+export function resolveDefaultTargetUrl(appProfile, runtimeMode = "vercel-cloud") {
+  if (!appProfile) return null;
+  if (runtimeMode === "local-host" && appProfile.localPreviewUrl) {
+    return appProfile.localPreviewUrl;
+  }
+  return appProfile.liveUrl;
+}
+
+export function resolveAppAuditPayload(appId) {
+  const app = getAppById(appId);
+  if (!app) return null;
+
+  const stagedApps = listAppSummaries();
+  if (app.audit) {
+    return {
+      ...app.audit,
+      appId: app.id,
+      appName: app.name,
+      auditState: app.auditState,
+      routes: app.routes,
+      quickRoutes: app.quickRoutes,
+      suites: app.suites,
+      capabilities: app.capabilities,
+      stagedApps,
+    };
+  }
+
+  return {
+    appId: app.id,
+    appName: app.name,
+    version: app.version,
+    client: app.client,
+    auditState: app.auditState,
+    liveUrl: app.liveUrl,
+    localPreviewUrl: app.localPreviewUrl || app.liveUrl,
+    repoPath: app.repoPath,
+    webPath: app.webPath,
+    branch: app.branch,
+    routes: app.routes,
+    quickRoutes: app.quickRoutes,
+    suites: app.suites,
+    capabilities: app.capabilities,
+    summaryKpis: [],
+    personas: [],
+    growthMatrix: [],
+    uatMatrix: [],
+    stagedApps,
+  };
+}

@@ -1,48 +1,29 @@
-import express from "express";
-import { UMK_COMMERCIAL_AUDIT } from "../server/auditData.mjs";
-import { renderRunReportHtml, renderRunReportMarkdown } from "../server/reportGenerator.mjs";
-import { compileCustomTest } from "../server/customTestEngine.mjs";
+import { createStudioApp, safeFetchAllowlisted } from "../server/createStudioApp.mjs";
+import { listAppSummaries } from "../server/appsRegistry.mjs";
 
-const app = express();
-app.use(express.json({ limit: "1mb" }));
-
-// Security headers for Studio console
-app.use((req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "no-referrer");
-  if (!req.path.startsWith("/api/emulator/proxy")) {
-    res.setHeader("X-Frame-Options", "SAMEORIGIN");
-  }
-  next();
-});
-
-const ALLOWED_CLOUD_HOSTS = new Set([
-  "umk-commercial.vercel.app",
-  "senatla-ops-uat.vercel.app",
-  "nated-computelab.vercel.app",
-  "sankofa-aplus-mastery.vercel.app",
-]);
-
-const FORBIDDEN_MANIFEST_TOKENS = [
-  "covert_sos",
-  "distress_hotline",
-  "umkhuseli",
-  "gbv",
-  "panic_button",
-];
-
-// Ephemeral in-memory store for warm serverless invocations; client mirrors state to localStorage.
+// Ephemeral in-memory stores for warm serverless invocations; client mirrors state to localStorage.
 const memoryRuns = [];
 const memoryCustomTests = [];
 
 function storeRun(run) {
-  const idx = memoryRuns.findIndex((r) => r.id === run.id);
-  if (idx !== -1) {
-    memoryRuns[idx] = run;
-  } else {
-    memoryRuns.unshift(run);
-    if (memoryRuns.length > 30) memoryRuns.length = 30;
+  const existingIdx = memoryRuns.findIndex((r) => r.id === run.id);
+  if (existingIdx !== -1) {
+    memoryRuns.splice(existingIdx, 1);
   }
+  memoryRuns.unshift(run);
+
+  // Retain up to 15 runs per appId and 60 total so high traffic on one PWA never evicts others.
+  const perAppCount = new Map();
+  const retained = [];
+  for (const item of memoryRuns) {
+    const key = item.appId || "umk-commercial";
+    const count = perAppCount.get(key) || 0;
+    if (count < 15 && retained.length < 60) {
+      retained.push(item);
+      perAppCount.set(key, count + 1);
+    }
+  }
+  memoryRuns.splice(0, memoryRuns.length, ...retained);
 }
 
 function getRequestOrigin(req) {
@@ -53,29 +34,12 @@ function getRequestOrigin(req) {
   return `${proto}://${host}`;
 }
 
-function resolveAllowlistedTarget(rawUrl, logs) {
-  const fallback = UMK_COMMERCIAL_AUDIT.liveUrl;
-  try {
-    const parsed = new URL(String(rawUrl || fallback));
-    if (parsed.protocol === "https:" && ALLOWED_CLOUD_HOSTS.has(parsed.hostname)) {
-      return parsed;
-    }
-    logs.push(
-      `[bEtaMobiX Cloud] Target "${rawUrl}" is local or non-allowlisted; probing live target ${fallback}`
-    );
-  } catch {
-    logs.push(`[bEtaMobiX Cloud] Invalid target URL "${rawUrl}"; probing live target ${fallback}`);
-  }
-  return new URL(fallback);
-}
-
 async function fetchTimed(url, timeoutMs = 15000) {
   const started = Date.now();
-  const res = await fetch(url, {
-    redirect: "follow",
+  const { response: res, finalUrl } = await safeFetchAllowlisted(url, "vercel-cloud", {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
-      "User-Agent": "_bEtaMobiX-Cloud-Probe/1.2",
+      "User-Agent": "_bEtaMobiX-Cloud-Probe/1.3",
       Accept: "text/html,application/manifest+json,application/json;q=0.9,*/*;q=0.8",
     },
   });
@@ -84,25 +48,28 @@ async function fetchTimed(url, timeoutMs = 15000) {
     status: res.status,
     ok: res.ok,
     headers: res.headers,
+    finalOrigin: finalUrl.origin,
     text,
     durationMs: Date.now() - started,
   };
 }
 
-async function runCloudVerificationProbe(run, customTest = null) {
+async function runCloudVerificationProbe(run, appProfile, customTest = null) {
   const logs = run.logs;
-  const target = resolveAllowlistedTarget(run.targetUrl, logs);
-  run.targetUrl = target.toString();
+  const target = new URL(run.targetUrl);
+  const forbiddenTokens = Array.isArray(appProfile.manifestForbiddenTokens)
+    ? appProfile.manifestForbiddenTokens
+    : [];
 
   logs.push(
-    `[bEtaMobiX Cloud] Starting live verification probe ${run.id} (${run.deviceProfile} / ${run.targetMode})`
+    `[bEtaMobiX Cloud] Starting live verification probe ${run.id} for ${appProfile.name} (${run.deviceProfile} / ${run.targetMode})`
   );
   logs.push(`[bEtaMobiX Cloud] Probing ${target.toString()} ...`);
 
   let anyFailed = false;
   let homeRes = null;
 
-  // 1. Live homepage HTML check (warms TLS connection to target.origin)
+  // 1. Live homepage HTML check (warms TLS connection to target origin)
   try {
     homeRes = await fetchTimed(target.toString(), 15000);
     const hasTitle = /<title[^>]*>[^<]+<\/title>/i.test(homeRes.text);
@@ -129,12 +96,11 @@ async function runCloudVerificationProbe(run, customTest = null) {
       ["strict-transport-security|content-security-policy", /.+/],
     ];
     for (const [name, pattern] of checks) {
-      const value =
-        name.includes("|")
-          ? homeRes.headers.get("strict-transport-security") ||
-            homeRes.headers.get("content-security-policy") ||
-            ""
-          : homeRes.headers.get(name) || "";
+      const value = name.includes("|")
+        ? homeRes.headers.get("strict-transport-security") ||
+          homeRes.headers.get("content-security-policy") ||
+          ""
+        : homeRes.headers.get(name) || "";
       if (pattern.test(value)) {
         headersPassed += 1;
       } else {
@@ -150,18 +116,25 @@ async function runCloudVerificationProbe(run, customTest = null) {
   }
   const headerDuration = Date.now() - headerStart;
 
-  // 3 & 4. Run PWA Manifest + 3-Face Routing probes in parallel to stay well under Vercel timeouts
+  // 3 & 4. Run PWA Manifest + Registry-Declared Routes probes in parallel
   const parallelStart = Date.now();
-  const targetFaces = customTest?.faces?.length
-    ? customTest.faces.map((f) => (f === "MUSIC_PLAYER" ? "2" : f === "ANDROID_LAUNCHER" ? "4" : "1"))
-    : ["1", "2", "4"];
+  const baseOrigin = homeRes?.finalOrigin || target.origin;
+  const routeList =
+    customTest?.faces?.length && appProfile.capabilities?.multiFaceDisguise
+      ? customTest.faces.map((f) => ({
+          id: f,
+          path: f === "MUSIC_PLAYER" ? "/?face=2" : f === "ANDROID_LAUNCHER" ? "/?face=4" : "/?face=1",
+        }))
+      : appProfile.routes?.length
+      ? appProfile.routes
+      : [{ id: "home", path: "/" }];
 
   const manifestCandidates = ["/manifest.webmanifest", "/manifest.json"];
-  const [manifestResults, faceResults] = await Promise.all([
+  const [manifestResults, routeResults] = await Promise.all([
     Promise.all(
       manifestCandidates.map(async (manifestPath) => {
         try {
-          const mRes = await fetchTimed(`${target.origin}${manifestPath}`, 12000);
+          const mRes = await fetchTimed(`${baseOrigin}${manifestPath}`, 12000);
           return { manifestPath, mRes, err: null };
         } catch (err) {
           return { manifestPath, mRes: null, err: String(err?.message || err) };
@@ -169,12 +142,12 @@ async function runCloudVerificationProbe(run, customTest = null) {
       })
     ),
     Promise.all(
-      targetFaces.map(async (faceId) => {
+      routeList.map(async (route) => {
         try {
-          const fRes = await fetchTimed(`${target.origin}/?face=${faceId}`, 12000);
-          return { faceId, fRes, err: null };
+          const rRes = await fetchTimed(`${baseOrigin}${route.path}`, 12000);
+          return { route, rRes, err: null };
         } catch (err) {
-          return { faceId, fRes: null, err: String(err?.message || err) };
+          return { route, rRes: null, err: String(err?.message || err) };
         }
       })
     ),
@@ -187,14 +160,16 @@ async function runCloudVerificationProbe(run, customTest = null) {
       try {
         const parsed = JSON.parse(mRes.text);
         const rawLower = JSON.stringify(parsed).toLowerCase();
-        manifestLeaks = FORBIDDEN_MANIFEST_TOKENS.filter((tok) => rawLower.includes(tok));
+        manifestLeaks = forbiddenTokens.filter((tok) => rawLower.includes(tok));
         manifestOk = manifestLeaks.length === 0 && Boolean(parsed.name || parsed.short_name);
+        const stealthSuffix =
+          forbiddenTokens.length > 0 ? ` · stealthLeaks=${manifestLeaks.length}` : "";
         logs.push(
-          `[bEtaMobiX Cloud] Manifest ${manifestPath}: HTTP ${mRes.status} · name="${parsed.short_name || parsed.name}" · forbiddenTokens=${manifestLeaks.length}`
+          `[bEtaMobiX Cloud] Manifest ${manifestPath}: HTTP ${mRes.status} · name="${parsed.short_name || parsed.name}"${stealthSuffix}`
         );
         break;
       } catch {
-        /* try next manifest path */
+        /* try next manifest candidate */
       }
     }
   }
@@ -209,28 +184,34 @@ async function runCloudVerificationProbe(run, customTest = null) {
   }
   const manifestDuration = Date.now() - parallelStart;
 
-  let facesPassed = 0;
-  let facesFailed = 0;
-  for (const { faceId, fRes, err } of faceResults) {
-    if (fRes?.ok) {
-      facesPassed += 1;
-      logs.push(`[bEtaMobiX Cloud] Face route /?face=${faceId}: HTTP ${fRes.status} (${fRes.durationMs}ms)`);
+  let routesPassed = 0;
+  let routesFailed = 0;
+  for (const { route, rRes, err } of routeResults) {
+    if (rRes?.ok) {
+      routesPassed += 1;
+      logs.push(`[bEtaMobiX Cloud] Route ${route.path}: HTTP ${rRes.status} (${rRes.durationMs}ms)`);
     } else {
-      facesFailed += 1;
+      routesFailed += 1;
       logs.push(
-        `[bEtaMobiX Cloud] Face route /?face=${faceId} error: ${fRes ? `HTTP ${fRes.status}` : err}`
+        `[bEtaMobiX Cloud] Route ${route.path} error: ${rRes ? `HTTP ${rRes.status}` : err}`
       );
     }
   }
-  if (facesFailed > 0) anyFailed = true;
+  if (routesFailed > 0) anyFailed = true;
   const routeDuration = Date.now() - parallelStart;
 
-  // Map requested suites cleanly
+  const routeSuiteLabel = appProfile.capabilities?.multiFaceDisguise
+    ? "routing (3-face bootstrap routes)"
+    : `routing (${routeList.length} declared route${routeList.length === 1 ? "" : "s"})`;
+
   const suiteResultMap = {
     security: {
-      suite: "security (cloud headers & stealth)",
-      status: manifestLeaks.length === 0 && headersPassed > 0 ? "PASSED" : "FAILED",
-      passed: headersPassed + (manifestLeaks.length === 0 ? 1 : 0),
+      suite: forbiddenTokens.length > 0 ? "security (cloud headers & stealth)" : "security (cloud edge headers)",
+      status:
+        (forbiddenTokens.length === 0 || manifestLeaks.length === 0) && headersPassed > 0
+          ? "PASSED"
+          : "FAILED",
+      passed: headersPassed + (forbiddenTokens.length > 0 && manifestLeaks.length === 0 ? 1 : 0),
       failed: headersFailed + manifestLeaks.length,
       durationMs: headerDuration + manifestDuration,
     },
@@ -249,10 +230,10 @@ async function runCloudVerificationProbe(run, customTest = null) {
       durationMs: (homeRes?.durationMs ?? 0) + headerDuration,
     },
     routing: {
-      suite: "routing (3-face bootstrap routes)",
-      status: facesFailed === 0 ? "PASSED" : "FAILED",
-      passed: facesPassed,
-      failed: facesFailed,
+      suite: routeSuiteLabel,
+      status: routesFailed === 0 ? "PASSED" : "FAILED",
+      passed: routesPassed,
+      failed: routesFailed,
       durationMs: routeDuration,
     },
     qa: {
@@ -270,17 +251,17 @@ async function runCloudVerificationProbe(run, customTest = null) {
       durationMs: (homeRes?.durationMs ?? 0) + manifestDuration,
     },
     e2e: {
-      suite: "e2e (cloud multi-face HTTP smoke)",
-      status: homeRes?.ok && facesFailed === 0 ? "PASSED" : "FAILED",
-      passed: (homeRes?.ok ? 1 : 0) + facesPassed,
-      failed: (homeRes?.ok ? 0 : 1) + facesFailed,
+      suite: "e2e (cloud HTTP route smoke)",
+      status: homeRes?.ok && routesFailed === 0 ? "PASSED" : "FAILED",
+      passed: (homeRes?.ok ? 1 : 0) + routesPassed,
+      failed: (homeRes?.ok ? 0 : 1) + routesFailed,
       durationMs: (homeRes?.durationMs ?? 0) + routeDuration,
     },
   };
 
   if (customTest) {
-    const passedCount = (homeRes?.ok ? 1 : 0) + facesPassed + (manifestOk ? 1 : 0);
-    const failedCount = (homeRes?.ok ? 0 : 1) + facesFailed + (manifestOk ? 0 : 1);
+    const passedCount = (homeRes?.ok ? 1 : 0) + routesPassed + (manifestOk ? 1 : 0);
+    const failedCount = (homeRes?.ok ? 0 : 1) + routesFailed + (manifestOk ? 0 : 1);
     run.results.push({
       suite: `custom: ${customTest.slug} (cloud live probe)`,
       status: failedCount === 0 ? "PASSED" : "FAILED",
@@ -300,242 +281,72 @@ async function runCloudVerificationProbe(run, customTest = null) {
   run.status = anyFailed ? "FAILED" : "PASSED";
   run.finishedAt = new Date().toISOString();
   logs.push(
-    `[bEtaMobiX Cloud] Completed ${run.id} with status ${run.status}. (For full headless Cypress & local Vitest/ADB, run npm start locally.)`
+    `[bEtaMobiX Cloud] Completed ${run.id} (${appProfile.id}) with status ${run.status}. (For full headless Cypress & local Vitest/ADB, run npm start locally.)`
   );
   storeRun(run);
   return run;
 }
 
-app.get("/api/studio/info", (req, res) => {
-  const origin = getRequestOrigin(req);
-  res.json({
-    runtimeMode: "vercel-cloud",
-    studioName: "_bEtaMobiX Studio (Cloud)",
-    version: "1.2.0",
-    port: 443,
-    previewPort: 443,
-    localUrl: origin,
-    localDistPreviewUrl: UMK_COMMERCIAL_AUDIT.liveUrl,
-    lanUrls: [origin],
-    primaryShareUrl: origin,
-    remoteExposureCommands: {
-      cloudflareTunnel: "cloudflared tunnel --url http://127.0.0.1:4170",
-      tailscaleFunnel: "tailscale funnel 4170",
-      ngrok: "ngrok http 4170",
-    },
-    stagedApps: UMK_COMMERCIAL_AUDIT.stagedApps,
-  });
-});
-
-app.get("/api/audit/umk-commercial", (_req, res) => {
-  res.json(UMK_COMMERCIAL_AUDIT);
-});
-
-app.get("/api/custom-tests", (_req, res) => {
-  res.json({ tests: memoryCustomTests, storageMode: "cloud-stateless" });
-});
-
-app.post("/api/custom-tests", (req, res) => {
-  const { title = "", userText = "", answers = {} } = req.body || {};
-  if (!String(userText || "").trim() && !String(title || "").trim()) {
-    return res.status(400).json({ error: "Provide a test description or title." });
-  }
-  const id = `ct-${Date.now()}`;
-  const compiled = compileCustomTest({ id, title, userText, answers });
-  const record = {
-    id,
-    ...compiled,
-    createdAt: new Date().toISOString(),
-  };
-  memoryCustomTests.unshift(record);
-  if (memoryCustomTests.length > 50) memoryCustomTests.length = 50;
-  return res.status(201).json({ test: record });
-});
-
-app.delete("/api/custom-tests/:id", (req, res) => {
-  const idx = memoryCustomTests.findIndex((t) => t.id === req.params.id);
-  if (idx !== -1) memoryCustomTests.splice(idx, 1);
-  return res.json({ deleted: true });
-});
-
-app.post("/api/custom-tests/:id/run", async (req, res) => {
-  const customTest =
-    memoryCustomTests.find((t) => t.id === req.params.id) || req.body?.customTest || null;
-  if (!customTest) {
-    return res.status(404).json({ error: "Custom test not found in serverless session; include customTest payload." });
-  }
-
-  const run = {
-    id: `run-${Date.now()}`,
-    appId: "umk-commercial",
-    suites: [
-      ...(customTest.executionMode !== "vitest_only" ? ["custom-cloud-probe"] : []),
-      ...(customTest.mappedVitestSuites || []),
-    ],
-    deviceProfile: (customTest.deviceProfiles || ["android"]).join(", "),
-    targetMode: "cloud-probe",
-    targetUrl: UMK_COMMERCIAL_AUDIT.liveUrl,
-    scenario: `Custom: ${customTest.title}`,
-    triggeredFrom: req.headers.origin || "Vercel Cloud Console",
-    status: "RUNNING",
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    results: [],
-    logs: [],
-  };
-
-  await runCloudVerificationProbe(run, customTest);
-  return res.status(200).json({ run });
-});
-
-app.get("/api/runs", (_req, res) => {
-  res.json({ runs: memoryRuns });
-});
-
-app.post("/api/runs/execute", async (req, res) => {
-  const {
-    appId = "umk-commercial",
-    suites = ["security", "a11y", "api", "routing", "qa"],
-    deviceProfile = "android",
-    targetMode = "cloud-probe",
-    targetUrl = UMK_COMMERCIAL_AUDIT.liveUrl,
-    deviceSerial = "",
-    scenario = "Cloud Live Multi-Perspective Probe",
-  } = req.body || {};
-
-  const validSuites = (Array.isArray(suites) ? suites : []).filter((s) =>
-    ["security", "a11y", "api", "routing", "qa", "unit", "e2e"].includes(s)
-  );
-  if (validSuites.length === 0) {
-    return res.status(400).json({ error: "Select at least one valid test suite." });
-  }
-
-  const run = {
-    id: `run-${Date.now()}`,
-    appId,
-    suites: validSuites,
-    deviceProfile,
-    targetMode: targetMode === "emulated" ? "cloud-probe" : targetMode,
-    targetUrl,
-    deviceSerial,
-    scenario,
-    triggeredFrom: req.headers.origin || "Vercel Cloud Console",
-    status: "RUNNING",
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    results: [],
-    logs: [],
-  };
-
-  await runCloudVerificationProbe(run, null);
-  return res.status(200).json({ run });
-});
-
-function sendRenderedReport(res, run, formatRaw) {
-  const format = String(formatRaw || "html").toLowerCase();
-  if (format === "json") {
-    res.setHeader("Content-Disposition", `attachment; filename="${run.id}-audit.json"`);
-    return res.json({ run, audit: UMK_COMMERCIAL_AUDIT });
-  }
-  if (format === "md" || format === "markdown") {
-    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${run.id}-audit.md"`);
-    return res.send(renderRunReportMarkdown(run, UMK_COMMERCIAL_AUDIT));
-  }
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  return res.send(renderRunReportHtml(run, UMK_COMMERCIAL_AUDIT));
-}
-
-app.get("/api/runs/:id/report", (req, res) => {
-  const run = memoryRuns.find((r) => r.id === req.params.id);
-  if (!run) {
-    return res.status(404).json({ error: "Run not found in ephemeral cache; use POST /api/reports/render." });
-  }
-  return sendRenderedReport(res, run, req.query.format);
-});
-
-app.post("/api/reports/render", (req, res) => {
-  const { run, format = "html" } = req.body || {};
-  if (!run || typeof run !== "object" || !run.id) {
-    return res.status(400).json({ error: "Provide a valid run object to render." });
-  }
-  return sendRenderedReport(res, run, format);
-});
-
-app.get("/api/devices/scan", (_req, res) => {
-  res.json({
-    adb: {
-      available: false,
-      binary: "Local Host Bridge Required (npm start)",
-      devices: [],
-    },
-    ios: {
-      available: false,
-      tool: null,
-      devices: [],
-      safariInspectorGuide:
-        "Cloud mode active: scan the Studio QR code on your iPhone/iPad to test live in mobile Safari, or run `npm start` on a workstation connected to your USB/Wi-Fi device for full ADB & Web Inspector bridging.",
-    },
-  });
-});
-
-app.post("/api/devices/adb/:action", (_req, res) => {
-  return res.status(501).json({
-    ok: false,
-    stderr: "ADB USB/IP commands require local host runtime (`npm start`).",
-  });
-});
-
-// Controlled QA Preview Proxy for allowlisted Sankofa HTTPS deployments (blocks localhost/private IPs to prevent SSRF)
-app.get("/api/emulator/proxy", async (req, res) => {
-  try {
-    const target = new URL(String(req.query.url || ""));
-    if (target.protocol !== "https:" || !ALLOWED_CLOUD_HOSTS.has(target.hostname)) {
-      return res.status(403).send("Target host is not in the _bEtaMobiX cloud QA allowlist.");
-    }
-    const upstream = await fetch(target.toString(), {
-      signal: AbortSignal.timeout(10000),
-    });
-    const contentType = upstream.headers.get("content-type") || "text/html; charset=utf-8";
-    res.setHeader("Content-Type", contentType);
-    if (contentType.includes("text/html")) {
-      let html = await upstream.text();
-      const faceParam = target.searchParams.get("face");
-      const faceMap = {
-        "1": "MUNICIPAL_PREPAID",
-        "2": "MUSIC_PLAYER",
-        "4": "ANDROID_LAUNCHER",
-      };
-      const resolvedFace = faceParam ? faceMap[faceParam.trim()] || "MUNICIPAL_PREPAID" : null;
-      const bootstrapScript = `<script>
-(function(){
-  try {
-    var face = ${JSON.stringify(resolvedFace)};
-    if (face) {
-      localStorage.setItem("pcalc_display_profile", face);
-      localStorage.setItem("umkhuseli_active_disguise", face);
-      if (face !== "MUNICIPAL_PREPAID") {
-        localStorage.setItem("pcalc_briefing_seen", "true");
-        localStorage.setItem("umkhuseli_safety_briefing_seen", "true");
-        localStorage.setItem("pcalc_ios_install_dismissed", "true");
-        localStorage.setItem("umkhuseli_ios_install_dismissed", "true");
-      }
-    }
-  } catch (e) {}
-})();
-</script>`;
-      if (/<head>/i.test(html)) {
-        html = html.replace(/<head>/i, `<head><base href="${target.origin}/" />${bootstrapScript}`);
-      } else {
-        html = `<base href="${target.origin}/" />${bootstrapScript}${html}`;
-      }
-      return res.send(html);
-    }
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    return res.send(buf);
-  } catch (err) {
-    return res.status(502).send(`QA preview proxy unable to reach target: ${String(err?.message || err)}`);
-  }
+const app = createStudioApp({
+  runtimeMode: "vercel-cloud",
+  getStudioInfo(req) {
+    const origin = getRequestOrigin(req);
+    const defaultApp = listAppSummaries()[0];
+    return {
+      runtimeMode: "vercel-cloud",
+      studioName: "_bEtaMobiX Studio (Cloud)",
+      version: "1.3.0",
+      port: 443,
+      previewPort: 443,
+      localUrl: origin,
+      localDistPreviewUrl: defaultApp?.liveUrl || "https://umk-commercial.vercel.app/",
+      lanUrls: [origin],
+      primaryShareUrl: origin,
+      remoteExposureCommands: {
+        cloudflareTunnel: "cloudflared tunnel --url http://127.0.0.1:4170",
+        tailscaleFunnel: "tailscale funnel 4170",
+        ngrok: "ngrok http 4170",
+      },
+    };
+  },
+  getRuns: () => memoryRuns,
+  getRunById: (id) => memoryRuns.find((r) => r.id === id) || null,
+  getCustomTests: () => memoryCustomTests,
+  addCustomTest(record) {
+    memoryCustomTests.unshift(record);
+    if (memoryCustomTests.length > 50) memoryCustomTests.length = 50;
+  },
+  deleteCustomTest(id) {
+    const idx = memoryCustomTests.findIndex((t) => t.id === id);
+    if (idx === -1) return false;
+    memoryCustomTests.splice(idx, 1);
+    return true;
+  },
+  getCustomTestById: (id) => memoryCustomTests.find((t) => t.id === id) || null,
+  async executeStandardRun(run, appProfile) {
+    await runCloudVerificationProbe(run, appProfile, null);
+    return { run, statusCode: 200 };
+  },
+  async executeCustomTestRun(run, customTest, appProfile) {
+    await runCloudVerificationProbe(run, appProfile, customTest);
+    return { run, statusCode: 200 };
+  },
+  async scanDevices() {
+    return {
+      adb: {
+        available: false,
+        binary: "Local Host Bridge Required (npm start)",
+        devices: [],
+      },
+      ios: {
+        available: false,
+        tool: null,
+        devices: [],
+        safariInspectorGuide:
+          "Cloud mode active: scan the Studio QR code on your iPhone/iPad to test live in mobile Safari, or run `npm start` on a workstation connected to your USB/Wi-Fi device for full ADB & Web Inspector bridging.",
+      },
+    };
+  },
 });
 
 export default app;

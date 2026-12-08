@@ -14,18 +14,24 @@ export function renderRunReportMarkdown(run, audit) {
     )
     .join("\n");
 
-  const kpiRows = audit.summaryKpis
-    .map(
-      (k) =>
-        `| ${k.label} | ${k.before}${k.unit} | **${k.after}${k.unit}** | +${k.after - k.before} | ${k.evidence} |`
-    )
-    .join("\n");
+  const summaryKpis = Array.isArray(audit.summaryKpis) ? audit.summaryKpis : [];
+  const kpiSection =
+    summaryKpis.length > 0
+      ? `| KPI Dimension | Pre-Critique | Post-Critique | Delta | Verified Evidence |
+| :--- | :---: | :---: | :---: | :--- |
+${summaryKpis
+  .map(
+    (k) =>
+      `| ${k.label} | ${k.before}${k.unit} | **${k.after}${k.unit}** | +${k.after - k.before} | ${k.evidence} |`
+  )
+  .join("\n")}`
+      : "*Ingestion audit pending — showing live probe and automated execution telemetry only.*";
 
   return `# _bEtaMobiX Executive QA & Stakeholder Audit Report
 
 - **Run ID:** \`${run.id}\`
-- **App:** ${audit.appName} (\`${audit.version}\`)
-- **Client:** ${audit.client}
+- **App:** ${audit.appName} (\`${audit.version || audit.auditState || "staged"}\`)
+- **Client:** ${audit.client || "Sankofa Digital"}
 - **Status:** **${run.status}**
 - **Target Mode:** \`${run.targetMode}\` · **Device Profile:** \`${run.deviceProfile}\`
 - **Target URL:** ${run.targetUrl}
@@ -34,15 +40,17 @@ export function renderRunReportMarkdown(run, audit) {
 
 ## Automated Test Suite Results
 
-| Suite | Status | Passed | Failed | Duration |
+${
+  suiteSummary
+    ? `| Suite | Status | Passed | Failed | Duration |
 | :--- | :--- | :---: | :---: | :---: |
-${suiteSummary}
+${suiteSummary}`
+    : "*No suite results recorded yet.*"
+}
 
 ## Multiperspective KPI Delta (Before vs. Post-Critique)
 
-| KPI Dimension | Pre-Critique | Post-Critique | Delta | Verified Evidence |
-| :--- | :---: | :---: | :---: | :--- |
-${kpiRows}
+${kpiSection}
 `;
 }
 
@@ -59,7 +67,8 @@ export function renderRunReportHtml(run, audit) {
     )
     .join("");
 
-  const kpiRows = audit.summaryKpis
+  const summaryKpis = Array.isArray(audit.summaryKpis) ? audit.summaryKpis : [];
+  const kpiRows = summaryKpis
     .map(
       (k) => `<tr>
         <td><strong>${escHtml(k.label)}</strong></td>
@@ -70,6 +79,13 @@ export function renderRunReportHtml(run, audit) {
       </tr>`
     )
     .join("");
+
+  const kpiSectionHtml = kpiRows
+    ? `<table>
+        <thead><tr><th>KPI Dimension</th><th>Before</th><th>After</th><th>Delta</th><th>Evidence</th></tr></thead>
+        <tbody>${kpiRows}</tbody>
+      </table>`
+    : `<p style="margin:0;color:#94a3b8;font-size:13px;">Ingestion audit pending — showing live probe and automated execution telemetry only.</p>`;
 
   return `<!doctype html>
 <html lang="en">
@@ -119,10 +135,7 @@ export function renderRunReportHtml(run, audit) {
 
     <div class="card">
       <h2>Multiperspective KPI Delta (Pre-Critique vs. Post-Critique)</h2>
-      <table>
-        <thead><tr><th>KPI Dimension</th><th>Before</th><th>After</th><th>Delta</th><th>Evidence</th></tr></thead>
-        <tbody>${kpiRows}</tbody>
-      </table>
+      ${kpiSectionHtml}
     </div>
 
     <div class="card">
