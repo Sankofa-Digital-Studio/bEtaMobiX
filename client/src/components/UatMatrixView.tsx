@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { AuditPayload } from "../types";
 
 interface Props {
@@ -7,11 +7,31 @@ interface Props {
 
 export const UatMatrixView: React.FC<Props> = ({ audit }) => {
   const [audienceFilter, setAudienceFilter] = useState("ALL");
-  const audiences = ["ALL", "Competitors", "Tech-Centric", "First-Time User", "Volatile Survivor"];
 
-  const filtered = audit.uatMatrix.filter(
-    (u) => audienceFilter === "ALL" || u.audience === audienceFilter
+  const uatRows = Array.isArray(audit.uatMatrix) ? audit.uatMatrix : [];
+  const audiences = useMemo(() => {
+    const unique = new Set<string>();
+    for (const row of uatRows) {
+      if (row.audience) unique.add(row.audience);
+    }
+    return ["ALL", ...Array.from(unique)];
+  }, [uatRows]);
+
+  const effectiveFilter = audiences.includes(audienceFilter) ? audienceFilter : "ALL";
+  const filtered = uatRows.filter(
+    (u) => effectiveFilter === "ALL" || u.audience === effectiveFilter
   );
+
+  if (uatRows.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-2">
+        <h2 className="text-base font-bold text-white">UAT Criteria &amp; Multi-Device Traceability Matrix</h2>
+        <p className="text-xs text-slate-400">
+          <strong>{audit.appName}</strong> is currently <code>{audit.auditState}</code> — no persona-mapped UAT acceptance matrix has been authored for this PWA yet. Use <strong>Automated Test Runner</strong> to execute live HTTP, security header, and manifest baseline probes.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden">
@@ -29,7 +49,7 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
               type="button"
               onClick={() => setAudienceFilter(aud)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-                audienceFilter === aud
+                effectiveFilter === aud
                   ? "bg-cyan-500 text-slate-950"
                   : "bg-slate-800 text-slate-300 hover:bg-slate-700"
               }`}

@@ -7,9 +7,14 @@ import {
   selectQuestionsForInput,
 } from "../data/questionBank";
 
-export const WIZARD_DRAFT_STORAGE_KEY = "betamobix_scope_wizard_draft_v1";
+export const WIZARD_DRAFT_STORAGE_KEY = "betamobix_scope_wizard_draft_v2";
+
+export function draftStorageKeyForApp(appId: string): string {
+  return `${WIZARD_DRAFT_STORAGE_KEY}:${String(appId || "umk-commercial").toLowerCase()}`;
+}
 
 export interface WizardDraft {
+  appId: string;
   title: string;
   userText: string;
   currentIndex: number;
@@ -19,6 +24,7 @@ export interface WizardDraft {
 }
 
 interface Props {
+  appId: string;
   isOpen: boolean;
   initialTitle: string;
   initialUserText: string;
@@ -28,6 +34,7 @@ interface Props {
 }
 
 export const TestScopeCarouselModal: React.FC<Props> = ({
+  appId,
   isOpen,
   initialTitle,
   initialUserText,
@@ -43,7 +50,12 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (existingDraft && existingDraft.userText === initialUserText && existingDraft.questionIds.length >= 5) {
+    if (
+      existingDraft &&
+      existingDraft.appId === appId &&
+      existingDraft.userText === initialUserText &&
+      existingDraft.questionIds.length >= 5
+    ) {
       const allQs = selectQuestionsForInput(existingDraft.userText);
       const map = new Map(allQs.map((q) => [q.id, q]));
       const restored = existingDraft.questionIds
@@ -62,11 +74,12 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
       setTitle(initialTitle);
       setUserText(initialUserText);
     }
-  }, [isOpen, initialTitle, initialUserText, existingDraft]);
+  }, [appId, isOpen, initialTitle, initialUserText, existingDraft]);
 
   const persistDraft = (nextIdx: number, nextAnswers: WizardAnswers) => {
     if (!isOpen || questions.length === 0) return;
     const draft: WizardDraft = {
+      appId,
       title,
       userText,
       currentIndex: nextIdx,
@@ -75,7 +88,7 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
       updatedAt: new Date().toISOString(),
     };
     try {
-      localStorage.setItem(WIZARD_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      localStorage.setItem(draftStorageKeyForApp(appId), JSON.stringify(draft));
     } catch {
       /* ignore storage restriction */
     }
@@ -121,7 +134,7 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
       persistDraft(nextIdx, answers);
     } else {
       try {
-        localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+        localStorage.removeItem(draftStorageKeyForApp(appId));
       } catch {
         /* ignore */
       }
@@ -295,7 +308,11 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
             <button
               type="button"
               disabled={currentIndex === 0}
-              onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+              onClick={() => {
+                const prevIdx = Math.max(0, currentIndex - 1);
+                setCurrentIndex(prevIdx);
+                persistDraft(prevIdx, answers);
+              }}
               className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />

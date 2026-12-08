@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { Smartphone, Tablet, Monitor, RotateCw, ExternalLink, Play, Send } from "lucide-react";
-import { AuditPayload, DeviceScanPayload, StudioInfo } from "../types";
+import { Smartphone, Tablet, Monitor, RotateCw, ExternalLink, Play, Send, Shield } from "lucide-react";
+import { AppSummary, AuditPayload, DeviceScanPayload, StudioInfo, TargetContext } from "../types";
 
 interface Props {
   audit: AuditPayload;
+  activeApp: AppSummary | null;
   studioInfo: StudioInfo | null;
   devices: DeviceScanPayload | null;
-  onRunInRunner: (opts: { deviceProfile: string; targetUrl: string; scenario: string }) => void;
+  targetContext: TargetContext | null;
+  onUpdateTargetContext: (ctx: TargetContext) => void;
+  onRunInRunner: (ctx: TargetContext) => void;
 }
 
 const PRESETS = {
@@ -18,41 +21,72 @@ const PRESETS = {
 
 type PresetKey = keyof typeof PRESETS;
 
-const ACTIVE_FACES = [
-  { value: "1", label: "Face 1 · PowerCalc SA (Default) — ?face=1" },
-  { value: "2", label: "Face 2 · Well of Christ · Kingsmen Player — ?face=2" },
-  { value: "4", label: "Face 4 · App Launcher (SA Redesign Staged) — ?face=4" },
-];
-
-export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devices, onRunInRunner }) => {
-  const [preset, setPreset] = useState<PresetKey>("android");
-  const [landscape, setLandscape] = useState(false);
-  const [face, setFace] = useState("1");
-  const [routeSuffix, setRouteSuffix] = useState("");
+export const EmulatorWorkbenchView: React.FC<Props> = ({
+  audit,
+  activeApp,
+  studioInfo,
+  devices,
+  targetContext,
+  onUpdateTargetContext,
+  onRunInRunner,
+}) => {
   const isCloud = studioInfo?.runtimeMode === "vercel-cloud";
-  const [targetSource, setTargetSource] = useState<"local" | "live">(isCloud ? "live" : "local");
-  const [scenarioName, setScenarioName] = useState("3-Face Stealth & Onboarding Isolation");
+  const hasLocalPreview = !isCloud && Boolean(activeApp?.localPreviewUrl);
+  const declaredRoutes = audit.routes?.length
+    ? audit.routes
+    : [{ id: "home", label: `${audit.appName} Home — /`, path: "/" }];
+  const defaultRoutePath = declaredRoutes[0].path;
+
+  const [preset, setPreset] = useState<PresetKey>(
+    (targetContext?.deviceProfile as PresetKey) in PRESETS
+      ? (targetContext?.deviceProfile as PresetKey)
+      : "android"
+  );
+  const [landscape, setLandscape] = useState(false);
+  const [selectedRoutePath, setSelectedRoutePath] = useState(
+    targetContext?.routePath || defaultRoutePath
+  );
+  const [routeOverride, setRouteOverride] = useState("");
+  const [targetSource, setTargetSource] = useState<"local" | "live">(
+    hasLocalPreview && targetContext?.targetSource !== "live" ? "local" : "live"
+  );
+  const [scenarioName, setScenarioName] = useState(
+    targetContext?.scenario ||
+      (audit.capabilities?.multiFaceDisguise
+        ? "3-Face Stealth & Onboarding Isolation"
+        : `${audit.appName} Multi-Device Verification`)
+  );
   const [adbLaunchMsg, setAdbLaunchMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isCloud) {
+    if (!hasLocalPreview && targetSource === "local") {
       setTargetSource("live");
     }
-  }, [isCloud]);
+  }, [hasLocalPreview, targetSource]);
 
-  const localBase = studioInfo?.localDistPreviewUrl || "http://127.0.0.1:4174";
-  const baseUrl = targetSource === "local" ? localBase : audit.liveUrl;
-  const fullTargetUrl = `${baseUrl.replace(/\/$/, "")}/${routeSuffix ? routeSuffix.replace(/^\//, "") : `?face=${face}`}`;
+  const localBase = activeApp?.localPreviewUrl || studioInfo?.localDistPreviewUrl || "";
+  const baseUrl = targetSource === "local" && hasLocalPreview ? localBase : audit.liveUrl;
+  const effectivePath = (routeOverride || selectedRoutePath || "/").replace(/^\//, "");
+  const fullTargetUrl = `${baseUrl.replace(/\/$/, "")}/${effectivePath}`;
 
-  // Local hardened preview (:4174) loads directly in iframe so ?face=1/2/4 & history work natively!
-  const iframeSrc =
-    targetSource === "local"
-      ? fullTargetUrl
-      : `/api/emulator/proxy?url=${encodeURIComponent(fullTargetUrl)}`;
+  const useProxy = targetSource === "live" || isCloud;
+  const iframeSrc = useProxy
+    ? `/api/emulator/proxy?url=${encodeURIComponent(fullTargetUrl)}`
+    : fullTargetUrl;
 
   const dims = PRESETS[preset];
   const frameW = landscape ? dims.h : dims.w;
   const frameH = landscape ? dims.w : dims.h;
+
+  const buildContext = (overrides: Partial<TargetContext> = {}): TargetContext => ({
+    appId: audit.appId,
+    targetSource: targetSource === "local" && hasLocalPreview ? "local" : "live",
+    routePath: routeOverride || selectedRoutePath,
+    targetUrl: fullTargetUrl,
+    deviceProfile: preset,
+    scenario: scenarioName,
+    ...overrides,
+  });
 
   const handleLaunchOnAdb = async () => {
     setAdbLaunchMsg("Sending VIEW intent to connected Android device...");
@@ -64,7 +98,11 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
         body: JSON.stringify({ serial, url: fullTargetUrl }),
       });
       const json = await res.json();
-      setAdbLaunchMsg(json.ok ? `Launched on ADB device: ${fullTargetUrl}` : `ADB note: ${json.stderr || "No active device attached"}`);
+      setAdbLaunchMsg(
+        json.ok
+          ? `Launched on ADB device: ${fullTargetUrl}`
+          : `ADB note: ${json.stderr || "No active device attached"}`
+      );
     } catch (err) {
       setAdbLaunchMsg(String(err));
     }
@@ -76,12 +114,12 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
         <div>
           <h2 className="text-base font-bold text-white">Device &amp; Scenario Workbench</h2>
           <p className="text-xs text-slate-400 mt-1">
-            Switch between the 3 active faces (PowerCalc SA, Well of Christ Kingsmen Player, App Launcher) across Android, iOS, Tablet &amp; Desktop.
+            Preview <span className="text-cyan-300 font-semibold">{audit.appName}</span> across Android, iOS, Tablet &amp; Desktop viewports inside an isolated proxy frame.
           </p>
         </div>
 
         <div className="space-y-2">
-          <label className="text-xs font-bold text-slate-300 block">Device Profile</label>
+          <span className="text-xs font-bold text-slate-300 block">Device Profile</span>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(PRESETS) as PresetKey[]).map((key) => {
               const Icon = key === "desktop" ? Monitor : key === "tablet" ? Tablet : Smartphone;
@@ -89,7 +127,10 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setPreset(key)}
+                  onClick={() => {
+                    setPreset(key);
+                    onUpdateTargetContext(buildContext({ deviceProfile: key }));
+                  }}
                   className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
                     preset === key
                       ? "bg-cyan-500 text-slate-950 border-cyan-400"
@@ -108,33 +149,43 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
             className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" />
-            <span>Orientation: {landscape ? "Landscape" : "Portrait"} ({frameW}×{frameH})</span>
+            <span>
+              Orientation: {landscape ? "Landscape" : "Portrait"} ({frameW}×{frameH})
+            </span>
           </button>
         </div>
 
         <div className="space-y-2">
-          <label className="text-xs font-bold text-slate-300 block">Environment Target</label>
+          <span className="text-xs font-bold text-slate-300 block">Environment Target</span>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              disabled={isCloud}
+              disabled={!hasLocalPreview}
               onClick={() => setTargetSource("local")}
-              title={isCloud ? "Local dist preview (:4174) requires running npm start locally." : undefined}
+              title={
+                !hasLocalPreview
+                  ? isCloud
+                    ? "Local dist preview requires running npm start locally."
+                    : `No local dist preview registered for ${audit.appName}.`
+                  : undefined
+              }
               className={`py-2 rounded-xl text-xs font-bold border ${
-                isCloud
+                !hasLocalPreview
                   ? "bg-slate-950/60 text-slate-600 border-slate-800/60 cursor-not-allowed"
                   : targetSource === "local"
                   ? "bg-emerald-500 text-slate-950 border-emerald-400 cursor-pointer"
                   : "bg-slate-950 text-slate-300 border-slate-800 cursor-pointer"
               }`}
             >
-              {isCloud ? "Local Only (:4174)" : "Hardened Build (:4174)"}
+              {!hasLocalPreview ? "Live Only" : "Hardened Build (:4174)"}
             </button>
             <button
               type="button"
               onClick={() => setTargetSource("live")}
               className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                targetSource === "live" ? "bg-amber-500 text-slate-950 border-amber-400" : "bg-slate-950 text-slate-300 border-slate-800"
+                targetSource === "live"
+                  ? "bg-amber-500 text-slate-950 border-amber-400"
+                  : "bg-slate-950 text-slate-300 border-slate-800"
               }`}
             >
               Live Vercel
@@ -143,43 +194,59 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
         </div>
 
         <div className="space-y-2">
-          <label className="text-xs font-bold text-slate-300 block">Active Disguise Face (3 Faces)</label>
+          <label htmlFor="emulator-route-select" className="text-xs font-bold text-slate-300 block">
+            {audit.capabilities?.multiFaceDisguise
+              ? `Active Disguise Face (${declaredRoutes.length} Faces)`
+              : "Declared App Route"}
+          </label>
           <select
-            aria-label="Active Disguise Face"
-            value={face}
+            id="emulator-route-select"
+            aria-label="Declared App Route"
+            value={selectedRoutePath}
             onChange={(e) => {
-              setFace(e.target.value);
-              setRouteSuffix("");
+              const nextPath = e.target.value;
+              setSelectedRoutePath(nextPath);
+              setRouteOverride("");
+              onUpdateTargetContext(buildContext({ routePath: nextPath }));
             }}
             className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
           >
-            {ACTIVE_FACES.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
+            {declaredRoutes.map((r) => (
+              <option key={r.id} value={r.path}>
+                {r.label}
               </option>
             ))}
           </select>
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { label: "Selected Face", route: "" },
-              { label: "Support Shortcut", route: "?diag=support-desk" },
-              { label: "Invalid Beacon", route: "?track=invalid-token" },
-            ].map((chip) => (
+
+          {audit.quickRoutes?.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
               <button
-                key={chip.label}
                 type="button"
-                onClick={() => setRouteSuffix(chip.route)}
+                onClick={() => setRouteOverride("")}
                 className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
               >
-                {chip.label}
+                Selected Route
               </button>
-            ))}
-          </div>
+              {audit.quickRoutes.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => setRouteOverride(chip.path)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-300 block">Scenario Label (Logged in Report)</label>
+          <label htmlFor="emulator-scenario-label" className="text-xs font-bold text-slate-300 block">
+            Scenario Label (Logged in Report)
+          </label>
           <input
+            id="emulator-scenario-label"
             type="text"
             value={scenarioName}
             onChange={(e) => setScenarioName(e.target.value)}
@@ -190,13 +257,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
         <div className="space-y-2 pt-2 border-t border-slate-800">
           <button
             type="button"
-            onClick={() =>
-              onRunInRunner({
-                deviceProfile: preset,
-                targetUrl: fullTargetUrl,
-                scenario: scenarioName,
-              })
-            }
+            onClick={() => onRunInRunner(buildContext())}
             className="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
             <Play className="w-4 h-4" />
@@ -228,11 +289,19 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
         </div>
       </div>
 
-      {/* Interactive Device Frame */}
+      {/* Interactive Sandboxed Device Frame */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 flex flex-col items-center overflow-auto">
-        <div className="w-full flex items-center justify-between text-xs text-slate-400 mb-4">
+        <div className="w-full flex items-center justify-between gap-2 text-xs text-slate-400 mb-4 flex-wrap">
           <span className="font-mono">{dims.badge} · {frameW}×{frameH}px</span>
-          <span className="font-mono text-cyan-400 truncate max-w-md">{fullTargetUrl}</span>
+          <div className="flex items-center gap-2">
+            {useProxy && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono">
+                <Shield className="w-3 h-3" />
+                <span>Sandboxed Guest Storage</span>
+              </span>
+            )}
+            <span className="font-mono text-cyan-400 truncate max-w-md">{fullTargetUrl}</span>
+          </div>
         </div>
 
         <div
@@ -246,8 +315,13 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({ audit, studioInfo, devi
           )}
           <iframe
             key={iframeSrc}
-            title="_bEtaMobiX Device Emulator Preview"
+            title={`_bEtaMobiX Device Emulator Preview — ${audit.appName}`}
             src={iframeSrc}
+            sandbox={
+              useProxy
+                ? "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+                : undefined
+            }
             className="w-full h-full bg-white border-0"
           />
         </div>

@@ -16,6 +16,50 @@ const UMK_FACE_BOOTSTRAP_MAP = {
   "4": "ANDROID_LAUNCHER",
 };
 
+function buildIsolatedStorageShim() {
+  return `<script>
+(function(){
+  function createMemStorage() {
+    var store = Object.create(null);
+    return {
+      getItem: function(k) { return Object.prototype.hasOwnProperty.call(store, String(k)) ? store[String(k)] : null; },
+      setItem: function(k, v) { store[String(k)] = String(v); },
+      removeItem: function(k) { delete store[String(k)]; },
+      clear: function() { store = Object.create(null); },
+      key: function(i) { var keys = Object.keys(store); return i >= 0 && i < keys.length ? keys[i] : null; },
+      get length() { return Object.keys(store).length; }
+    };
+  }
+  function ensureSafeStorage(name) {
+    try {
+      var s = window[name];
+      if (!s) throw new Error("missing");
+      var probeKey = "__betamobix_probe__";
+      s.setItem(probeKey, "1");
+      s.removeItem(probeKey);
+    } catch (_err) {
+      try {
+        var mem = createMemStorage();
+        Object.defineProperty(window, name, { value: mem, configurable: true, enumerable: true });
+      } catch (_defErr) {}
+    }
+  }
+  ensureSafeStorage("localStorage");
+  ensureSafeStorage("sessionStorage");
+  if (window.origin === "null" && window.history) {
+    ["pushState", "replaceState"].forEach(function(fn) {
+      var orig = window.history[fn];
+      if (typeof orig === "function") {
+        window.history[fn] = function() {
+          try { return orig.apply(window.history, arguments); } catch (_histErr) {}
+        };
+      }
+    });
+  }
+})();
+</script>`;
+}
+
 function buildUmkFaceBootstrapScript(resolvedFace) {
   return `<script>
 (function(){
@@ -352,7 +396,7 @@ export function createStudioApp(adapter) {
 
       if (contentType.includes("text/html")) {
         let html = await upstream.text();
-        let injection = `<base href="${finalUrl.origin}/" />`;
+        let injection = `<base href="${finalUrl.origin}/" />${buildIsolatedStorageShim()}`;
 
         if (matchedApp?.proxyBootstrap === "umk-faces") {
           const faceParam = finalUrl.searchParams.get("face");

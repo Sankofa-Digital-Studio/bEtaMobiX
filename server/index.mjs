@@ -43,7 +43,17 @@ function loadJsonArray(filePath) {
 }
 
 function saveRuns(runsList) {
-  fs.writeFileSync(RUNS_FILE, JSON.stringify(runsList.slice(0, 30), null, 2), "utf-8");
+  const perAppCount = new Map();
+  const retained = [];
+  for (const item of runsList) {
+    const key = item.appId || DEFAULT_APP_ID;
+    const count = perAppCount.get(key) || 0;
+    if (count < 15 && retained.length < 60) {
+      retained.push(item);
+      perAppCount.set(key, count + 1);
+    }
+  }
+  fs.writeFileSync(RUNS_FILE, JSON.stringify(retained, null, 2), "utf-8");
 }
 
 function saveCustomTests(testsList) {
@@ -133,7 +143,7 @@ async function executeRun(run, appProfile) {
   const pushLog = (line) => {
     run.logs.push(line);
     if (run.logs.length > 600) run.logs.shift();
-    broadcast({ type: "run_log", runId: run.id, line });
+    broadcast({ type: "run_log", runId: run.id, appId: run.appId, line });
   };
 
   if (!appProfile?.webPath || !fs.existsSync(appProfile.webPath)) {
@@ -225,7 +235,7 @@ async function executeCustomRun(run, customTest, appProfile) {
   const pushLog = (line) => {
     run.logs.push(line);
     if (run.logs.length > 600) run.logs.shift();
-    broadcast({ type: "run_log", runId: run.id, line });
+    broadcast({ type: "run_log", runId: run.id, appId: run.appId, line });
   };
 
   if (!appProfile?.webPath || !fs.existsSync(appProfile.webPath)) {

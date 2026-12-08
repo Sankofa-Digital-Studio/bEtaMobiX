@@ -1,3 +1,5 @@
+import type { WizardAnswers } from "./data/questionBank";
+
 export interface SummaryKpi {
   id: string;
   label: string;
@@ -34,29 +36,88 @@ export interface UatCriterion {
   criteria: string;
 }
 
-export interface StagedApp {
+export interface RoutePreset {
+  id: string;
+  label: string;
+  path: string;
+}
+
+export interface QuickRouteChip {
+  label: string;
+  path: string;
+}
+
+export interface AppCapabilities {
+  multiFaceDisguise: boolean;
+  customCypressCompiler: boolean;
+  stealthManifestCheck: boolean;
+}
+
+export interface AppSummary {
   id: string;
   name: string;
+  version: string;
+  client: string;
   status: string;
-  url: string;
+  auditState: "AUDITED" | "STAGED";
   category: string;
+  liveUrl: string;
+  url: string;
+  localPreviewUrl: string | null;
+  routes: RoutePreset[];
+  quickRoutes: QuickRouteChip[];
+  suites: string[];
+  capabilities: AppCapabilities;
 }
+
+export type StagedApp = AppSummary;
 
 export interface AuditPayload {
   appId: string;
   appName: string;
   version: string;
   client: string;
+  auditState: "AUDITED" | "STAGED";
   liveUrl: string;
-  localPreviewUrl: string;
-  repoPath: string;
-  webPath: string;
-  branch: string;
+  localPreviewUrl: string | null;
+  repoPath: string | null;
+  webPath: string | null;
+  branch: string | null;
+  routes: RoutePreset[];
+  quickRoutes: QuickRouteChip[];
+  suites: string[];
+  capabilities: AppCapabilities;
   summaryKpis: SummaryKpi[];
   personas: PersonaCritique[];
   growthMatrix: GrowthPillar[];
   uatMatrix: UatCriterion[];
-  stagedApps: StagedApp[];
+  stagedApps: AppSummary[];
+}
+
+export interface TargetContext {
+  appId: string;
+  targetSource: "local" | "live";
+  routePath: string;
+  targetUrl: string;
+  deviceProfile: string;
+  scenario: string;
+}
+
+export interface CustomTestRecord {
+  id: string;
+  appId: string;
+  slug: string;
+  title: string;
+  userText: string;
+  answers: WizardAnswers;
+  scopePrompt: string;
+  mappedVitestSuites: string[];
+  executionMode: string;
+  targetEnvironment: string;
+  deviceProfiles: string[];
+  faces: string[];
+  cypressCode: string;
+  createdAt: string;
 }
 
 export interface SuiteResult {
@@ -99,7 +160,8 @@ export interface StudioInfo {
     tailscaleFunnel: string;
     ngrok: string;
   };
-  stagedApps: StagedApp[];
+  apps?: AppSummary[];
+  stagedApps: AppSummary[];
 }
 
 export interface DeviceScanPayload {
