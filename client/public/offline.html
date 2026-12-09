@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#020617" />
+    <title>Offline · _bEtaMobiX QA Studio</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        background: #020617;
+        color: #f1f5f9;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 28rem;
+        border: 1px solid #1e293b;
+        background: #0f172a;
+        border-radius: 1rem;
+        padding: 1.5rem;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 0.75rem;
+        background: #06b6d4;
+        color: #020617;
+        font-weight: 900;
+        margin-bottom: 1rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.125rem;
+      }
+      p {
+        margin: 0 0 1.25rem;
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: #94a3b8;
+      }
+      button {
+        padding: 0.625rem 1rem;
+        border-radius: 0.75rem;
+        border: 0;
+        background: #06b6d4;
+        color: #020617;
+        font-weight: 800;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge" aria-hidden="true">βX</div>
+      <h1>Network Connection Unavailable</h1>
+      <p>
+        _bEtaMobiX cached test history and saved scope drafts remain safely stored on this device.
+        Reconnect to run live HTTP probes or open remote PWA previews.
+      </p>
+      <button type="button" onclick="window.location.reload()">Retry Connection</button>
+    </main>
+  </body>
+</html>

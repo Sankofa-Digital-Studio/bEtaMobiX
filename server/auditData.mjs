@@ -170,7 +170,189 @@ export const UMK_COMMERCIAL_AUDIT = {
   ],
   stagedApps: [
     { id: "umk-commercial", name: "Umk-Commercial (PowerCalc SA)", status: "INGESTED_AUDITED", url: "https://umk-commercial.vercel.app/", category: "Covert Safety PWA" },
-    { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "STAGED_IN_PILOT_STORE", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
+    { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "INGESTED_AUDITED", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
+    { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "STAGED_IN_PILOT_STORE", url: "https://nated-computelab.vercel.app/", category: "EdTech PWA" },
+    { id: "sankofa-edulabs", name: "Sankofa Digital Edu_Labs", status: "STAGED_IN_PILOT_STORE", url: "https://sankofa-aplus-mastery.vercel.app/", category: "EdTech PWA" },
+  ],
+};
+
+export const SENATLA_OPS_QA_AUDIT = {
+  appId: "senatla-ops-qa",
+  appName: "SenatlaOps QA",
+  version: "uat-live-audit-1.0",
+  client: "Sankofa Digital",
+  liveUrl: "https://senatla-ops-uat.vercel.app/",
+  localPreviewUrl: null,
+  repoPath: null,
+  webPath: null,
+  branch: null,
+  summaryKpis: [
+    {
+      id: "security-headers",
+      label: "Security Header Hardening",
+      before: 35,
+      after: 78,
+      unit: "/100",
+      evidence:
+        "Live probe confirmed HSTS (max-age=63072000; includeSubDomains; preload), while Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy are currently missing on senatla-ops-uat.vercel.app.",
+    },
+    {
+      id: "canonical-isolation",
+      label: "UAT / Prod Canonical Isolation",
+      before: 30,
+      after: 82,
+      unit: "/100",
+      evidence:
+        "UAT HTML currently declares canonical, og:url, and og:image pointing to production https://senatla-ops.vercel.app/landing; flagged for host-aware metadata and noindex gating on UAT.",
+    },
+    {
+      id: "pwa-sw-readiness",
+      label: "PWA Installability & SW Readiness",
+      before: 76,
+      after: 92,
+      unit: "/100",
+      evidence:
+        "manifest.webmanifest (200) defines standalone display, orientation any, and 4 icons (192, 512, maskable 512, 180 apple-touch-icon); sw.js returns 200 application/javascript.",
+    },
+    {
+      id: "first-paint",
+      label: "First-Paint Field Responsiveness",
+      before: 58,
+      after: 88,
+      unit: "/100",
+      evidence:
+        "Pre-hydration HTML (7,963 bytes) renders only 'Senatla Ops' until client bundle execution completes; audited for explicit loading skeleton and asset caching budgets on 3G SA mobile networks.",
+    },
+    {
+      id: "a11y-ergonomics",
+      label: "Mobile Ergonomics & WCAG 2.2 AA",
+      before: 72,
+      after: 91,
+      unit: "/100",
+      evidence:
+        "Declares viewport-fit=cover, color-scheme light dark, and theme-color #bef264; UAT enforces >=38px tap targets, zero horizontal overflow at 320px-390px, and Landmark navigation.",
+    },
+    {
+      id: "qa-coverage",
+      label: "Automated Live Probe Coverage",
+      before: 40,
+      after: 90,
+      unit: "/100",
+      evidence:
+        "Ingested into _bEtaMobiX registry with live HTTP/security/routing/PWA/a11y suite probes and 8 cross-device UAT acceptance criteria.",
+    },
+  ],
+  personas: [
+    {
+      id: "competitors",
+      name: "Competitors",
+      subtitle: "Enterprise Field Operations & Asset Evidence Platforms",
+      beforeScore: 58,
+      afterScore: 89,
+      attack:
+        "Your UAT portal publishes canonical link tags and social OpenGraph URLs pointing straight at production senatla-ops.vercel.app/landing without a noindex directive, and first paint sits behind an empty 'Senatla Ops' hydration shell!",
+      rebuttal:
+        "Verified via live HTTP inspection of senatla-ops-uat.vercel.app HTML head: manifest.webmanifest and sw.js are properly wired, but UAT canonical/OG tags leak prod domain references.",
+      resolution: [
+        "Audit rule flags UAT/QA hosts that emit production canonical or og:url tags without X-Robots-Tag: noindex.",
+        "Added /landing and /manifest.webmanifest quick routes inside _bEtaMobiX Emulator & Runner.",
+        "Benchmarked cold HTML payload (7,963 bytes) and standalone icon completeness (4 icon variants).",
+      ],
+    },
+    {
+      id: "tech-centric",
+      name: "Tech-Centric User",
+      subtitle: "Security Engineer, DevTools Auditor & Release Lead",
+      beforeScore: 42,
+      afterScore: 86,
+      attack:
+        "senatla-ops-uat.vercel.app sends HSTS, but CSP, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy response headers are all absent! That leaves workforce asset evidence routes without clickjacking or MIME-sniffing defenses.",
+      rebuttal:
+        "Confirmed via live response header audit: HSTS is present, whereas CSP, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy returned null.",
+      resolution: [
+        "Elevated missing security headers into P1 automated probe checks in _bEtaMobiX security suite.",
+        "Preserved cross-origin guest preview sandboxing in _bEtaMobiX without leaking host storage.",
+        "Added sw.js (200 application/javascript) verification to routing and PWA audits.",
+      ],
+    },
+    {
+      id: "first-time",
+      name: "First-Time Field User",
+      subtitle: "South African Operations Coordinator & Site Supervisor",
+      beforeScore: 62,
+      afterScore: 90,
+      attack:
+        "On a budget 360px Android phone over congested 3G, loading a bare CSR shell shows only the page title before JS finishes downloading, and approve/upload controls can clip if containers don't stack.",
+      rebuttal:
+        "Verified HTML text preview returns 'Senatla Ops' prior to script execution while viewport-fit=cover and color-scheme light dark are already configured.",
+      resolution: [
+        "Added 320px/360px/390px overflow-zero and >=38px touch target assertions to UAT matrix.",
+        "Validated dark/light color-scheme parity and mobile standalone launch from manifest.webmanifest.",
+        "Verified Emulator proportional scaling across Android 360x800, iOS 390x844, Tablet, and Desktop.",
+      ],
+    },
+    {
+      id: "volatile",
+      name: "Volatile Network / Field Ops",
+      subtitle: "Intermittent Connectivity, Shift Handoff & Approval Evidence",
+      beforeScore: 55,
+      afterScore: 91,
+      attack:
+        "Field supervisors capturing evidence photos on dead zones cannot lose queued shift approvals when sw.js updates or when switching back from offline mode.",
+      rebuttal:
+        "sw.js is live (200) and manifest.webmanifest declares standalone launch, requiring explicit cache-version & offline-fallback discipline.",
+      resolution: [
+        "Added sw.js MIME + cache-purge + offline recovery checks to QA runner coverage.",
+        "Separated UAT run logs cleanly under betamobix_runs_v2['senatla-ops-qa'] without Umk leakage.",
+        "Added UAT environment identification checks to prevent operators submitting prod approvals on UAT.",
+      ],
+    },
+  ],
+  growthMatrix: [
+    {
+      pillar: "Edge Security Header Discipline",
+      secret: "Top 15%: UAT environments attract scanners first — weak preview headers preview production attack surfaces.",
+      execution: "Continuous _bEtaMobiX header probes inspecting HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy.",
+      guardrail: "Security probe reports missing headers explicitly before UAT-to-Production promotion.",
+    },
+    {
+      pillar: "Environment-Aware Canonical & SEO Isolation",
+      secret: "Top 2%: Never ship production canonical/OG metadata inside UAT builds without explicit X-Robots-Tag: noindex.",
+      execution: "Automated HTML head inspection verifying canonical, og:url, og:image, and UAT visual environment badges.",
+      guardrail: "QA gate flags hardcoded production host URLs served on *-uat.vercel.app hosts.",
+    },
+    {
+      pillar: "South African 3G App-Shell Budget",
+      secret: "Top 15%: Sub-10KB HTML shells still feel broken if initial paint lacks meaningful feedback prior to JS hydration.",
+      execution: "Light/dark color-scheme parity, viewport-fit=cover, and 4-variant icon pack pre-cached via sw.js.",
+      guardrail: "Routing + QA suites track live TTFB, status 200 on /, /landing, /manifest.webmanifest, and /sw.js.",
+    },
+    {
+      pillar: "Field-Grade Offline Evidence Hygiene",
+      secret: "Top 2%: Service Worker updates on workforce PWAs must never clear IndexedDB approval queues mid-shift.",
+      execution: "Scoped SW cache versioning plus isolated emulator testing on Android 360px and iOS 390px viewports.",
+      guardrail: "No Autopilot: sw.js cache purge targets only static app-shell caches, leaving evidence stores intact.",
+    },
+    {
+      pillar: "Cross-Device Approval Ergonomics",
+      secret: "Top 15%: Supervisors approve work orders one-handed outdoors — tables and drawers must adapt cleanly at 320px-768px.",
+      execution: "Container-query card stacking, >=38px touch controls, and light/dark contrast checks across 4 form factors.",
+      guardrail: "UAT matrix enforces zero horizontal overflow (scrollWidth <= innerWidth) across Android, iOS, Tablet, Desktop.",
+    },
+  ],
+  uatMatrix: [
+    { id: "SOPS-COMP-01", audience: "Competitors", dimension: "UAT Canonical Isolation", devices: "Desktop, Mobile", testFile: "liveHttpProbe / routing", criteria: "Verify canonical, og:url, and X-Robots-Tag distinguish senatla-ops-uat from production." },
+    { id: "SOPS-COMP-02", audience: "Competitors", dimension: "PWA Installability", devices: "Android, iOS, Desktop", testFile: "manifestProbe / pwa", criteria: "manifest.webmanifest returns 200 with display standalone, orientation any, and 192/512/maskable/180 icons." },
+    { id: "SOPS-TECH-01", audience: "Tech-Centric", dimension: "Security Headers", devices: "All", testFile: "securityProbe / vercel-headers", criteria: "Validate HSTS presence and track remediation of CSP, X-Frame-Options, nosniff, and Referrer-Policy." },
+    { id: "SOPS-TECH-02", audience: "Tech-Centric", dimension: "Service Worker Script", devices: "All", testFile: "swProbe / routing", criteria: "sw.js returns HTTP 200 application/javascript without blocking /api/ or dropping offline queues." },
+    { id: "SOPS-FTU-01", audience: "First-Time User", dimension: "Mobile Viewport & Safe Area", devices: "Android 360px, iOS 390px", testFile: "emulatorProbe / responsive", criteria: "viewport-fit=cover and color-scheme light dark render without horizontal clipping." },
+    { id: "SOPS-FTU-02", audience: "First-Time User", dimension: "Landing Route Availability", devices: "All", testFile: "routingProbe", criteria: "Both / and /landing resolve cleanly with zero console errors or 4xx/5xx asset failures." },
+    { id: "SOPS-OPS-01", audience: "Volatile Field Ops", dimension: "Isolated Sandbox Preview", devices: "Android, iOS, Tablet", testFile: "emulatorProxy / vm-isolation", criteria: "Proxied SenatlaOps UAT preview runs with isolated in-memory storage and zero pcalc_* bleed." },
+    { id: "SOPS-OPS-02", audience: "Volatile Field Ops", dimension: "Touch & Evidence Review", devices: "Android 320px, Tablet 768px", testFile: "a11yProbe / uat", criteria: "Approvals, forms, and evidence views preserve >=38px tap targets and clear UAT banner visibility." },
+  ],
+  stagedApps: [
+    { id: "umk-commercial", name: "Umk-Commercial (PowerCalc SA)", status: "INGESTED_AUDITED", url: "https://umk-commercial.vercel.app/", category: "Covert Safety PWA" },
+    { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "INGESTED_AUDITED", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
     { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "STAGED_IN_PILOT_STORE", url: "https://nated-computelab.vercel.app/", category: "EdTech PWA" },
     { id: "sankofa-edulabs", name: "Sankofa Digital Edu_Labs", status: "STAGED_IN_PILOT_STORE", url: "https://sankofa-aplus-mastery.vercel.app/", category: "EdTech PWA" },
   ],

@@ -1,4 +1,4 @@
-import { UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
+import { SENATLA_OPS_QA_AUDIT, UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
 
 export const DEFAULT_APP_ID = "umk-commercial";
 
@@ -50,18 +50,24 @@ export const APPS_REGISTRY = [
   {
     id: "senatla-ops-qa",
     name: "SenatlaOps QA",
-    version: "staged",
-    client: "Sankofa Digital",
-    status: "STAGED_IN_PILOT_STORE",
-    auditState: "STAGED",
+    version: SENATLA_OPS_QA_AUDIT.version,
+    client: SENATLA_OPS_QA_AUDIT.client,
+    status: "INGESTED_AUDITED",
+    auditState: "AUDITED",
     category: "Operations PWA",
     liveUrl: "https://senatla-ops-uat.vercel.app/",
     localPreviewUrl: null,
     repoPath: null,
     webPath: null,
     branch: null,
-    routes: [{ id: "home", label: "Operations Home — /", path: "/" }],
-    quickRoutes: [],
+    routes: [
+      { id: "home", label: "Operations Home — /", path: "/" },
+      { id: "landing", label: "Operations Landing — /landing", path: "/landing" },
+    ],
+    quickRoutes: [
+      { label: "Web Manifest", path: "/manifest.webmanifest" },
+      { label: "Service Worker", path: "/sw.js" },
+    ],
     suites: ["security", "a11y", "api", "routing", "qa"],
     capabilities: {
       multiFaceDisguise: false,
@@ -70,7 +76,7 @@ export const APPS_REGISTRY = [
     },
     manifestForbiddenTokens: [],
     proxyBootstrap: null,
-    audit: null,
+    audit: SENATLA_OPS_QA_AUDIT,
   },
   {
     id: "sankofa-computelab",

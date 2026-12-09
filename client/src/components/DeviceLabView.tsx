@@ -57,12 +57,12 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Android ADB USB & IP Bridge */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Usb className="w-5 h-5 text-emerald-400" />
-              <div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <Usb className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
                 <h2 className="text-base font-bold text-white">Android ADB Bridge (USB + IP)</h2>
-                <p className="text-[11px] font-mono text-slate-400">
+                <p className="text-[11px] font-mono text-slate-400 break-all">
                   {devices?.adb.available ? `Binary: ${devices.adb.binary}` : "ADB not found"}
                 </p>
               </div>
@@ -82,13 +82,13 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
               devices.adb.devices.map((d) => (
                 <div
                   key={d.serial}
-                  className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between text-xs"
+                  className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between gap-2 flex-wrap text-xs"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Smartphone className="w-4 h-4 text-emerald-400" />
-                    <div>
-                      <div className="font-bold text-white">{d.model}</div>
-                      <div className="text-[11px] font-mono text-slate-400">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-bold text-white break-words">{d.model}</div>
+                      <div className="text-[11px] font-mono text-slate-400 break-all">
                         {d.serial} · {d.transport} · {d.state}
                       </div>
                     </div>
@@ -113,13 +113,13 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
 
           <form onSubmit={handleConnectIp} className="pt-2 border-t border-slate-800 space-y-2">
             <label className="text-xs font-bold text-slate-300 block">Wireless ADB / Remote IP Connect</label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 type="text"
                 placeholder="192.168.1.42"
                 value={adbIp}
                 onChange={(e) => setAdbIp(e.target.value)}
-                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                className="flex-1 min-w-[140px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"
               />
               <input
                 type="text"
@@ -129,12 +129,12 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer"
+                className="px-4 py-2 min-h-[38px] rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer"
               >
                 Connect
               </button>
             </div>
-            {bridgeMsg && <p className="text-[11px] font-mono text-cyan-300">{bridgeMsg}</p>}
+            {bridgeMsg && <p className="text-[11px] font-mono text-cyan-300 break-all">{bridgeMsg}</p>}
           </form>
         </div>
 
@@ -198,9 +198,9 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 text-xs items-start">
-          <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-2">
+          <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-2 min-w-0">
             <div className="font-bold text-slate-300">Active LAN / Local URLs</div>
-            <ul className="space-y-1 font-mono text-cyan-300">
+            <ul className="space-y-1 font-mono text-cyan-300 break-all">
               <li>{studioInfo?.localUrl}</li>
               {(studioInfo?.lanUrls || []).map((u) => (
                 <li key={u}>{u}</li>
@@ -208,12 +208,12 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
             </ul>
           </div>
 
-          <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-2">
+          <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-2 min-w-0">
             <div className="flex items-center gap-1.5 font-bold text-slate-300">
               <Terminal className="w-3.5 h-3.5 text-emerald-400" />
               <span>Expose Worldwide (1-Command Secure Tunnel)</span>
             </div>
-            <pre className="text-[11px] font-mono text-emerald-300 whitespace-pre-wrap">
+            <pre className="text-[11px] font-mono text-emerald-300 whitespace-pre-wrap break-all">
               {[
                 studioInfo?.remoteExposureCommands.tailscaleFunnel,
                 studioInfo?.remoteExposureCommands.cloudflareTunnel,

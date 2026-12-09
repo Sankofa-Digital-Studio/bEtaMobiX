@@ -434,7 +434,7 @@ export default function App() {
                     aria-current={isActive ? "page" : undefined}
                     onClick={() => handleSelectTab(id)}
                     className={`w-full px-3 ${
-                      compact ? "py-2.5" : "py-2"
+                      compact ? "py-2.5 min-h-[40px]" : "py-2"
                     } rounded-xl text-left text-xs font-bold flex items-center gap-2.5 cursor-pointer transition-colors border-l-2 ${
                       isActive
                         ? "bg-cyan-500/15 text-cyan-300 border-cyan-400"
@@ -453,22 +453,22 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col overflow-x-clip pb-[env(safe-area-inset-bottom)]">
       <header className="border-b border-slate-800 bg-slate-900/85 backdrop-blur sticky top-0 z-30">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap min-w-0">
             <button
               type="button"
               onClick={openNavDrawer}
               aria-label="Open Workspace Navigation"
-              className="lg:hidden p-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-500 cursor-pointer"
+              className="lg:hidden min-w-[40px] min-h-[40px] p-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-500 cursor-pointer flex items-center justify-center"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="w-8 h-8 rounded-xl bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">
               βX
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
               <h1 className="text-sm font-black text-white tracking-tight">
                 _bEtaMobiX <span className="hidden sm:inline text-cyan-400 font-normal">· QA Studio</span>
               </h1>
@@ -480,7 +480,7 @@ export default function App() {
                 aria-label="Active PWA"
                 value={activeAppId}
                 onChange={(e) => handleSelectApp(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-400"
+                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-400 max-w-[170px] sm:max-w-[260px] md:max-w-none truncate"
               >
                 {(apps.length > 0 ? apps : audit.stagedApps || []).map((a) => (
                   <option key={a.id} value={a.id}>
