@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, Smartphone, Play, Usb, ClipboardCheck, Sparkles, AlertCircle, RotateCw } from "lucide-react";
+import { flushSync } from "react-dom";
+import { Activity, Smartphone, Play, Usb, ClipboardCheck, Sparkles, AlertCircle, RotateCw, Menu, X } from "lucide-react";
 import {
   AppSummary,
   AuditPayload,
@@ -17,6 +18,26 @@ import { CustomTestStudioView } from "./components/CustomTestStudioView";
 
 type TabId = "audit" | "emulator" | "custom" | "runner" | "devices" | "uat";
 const VALID_TABS = new Set<TabId>(["audit", "emulator", "custom", "runner", "devices", "uat"]);
+
+const TabPanelSlot: React.FC<{ active: boolean; children: React.ReactNode }> = ({ active, children }) => {
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = slotRef.current as (HTMLDivElement & { inert: boolean }) | null;
+    if (el) {
+      el.inert = !active;
+    }
+  }, [active]);
+
+  return (
+    <div
+      ref={slotRef}
+      aria-hidden={!active}
+      className={`studio-view-panel ${active ? "block" : "is-inactive"}`}
+    >
+      {children}
+    </div>
+  );
+};
 const DEFAULT_APP_ID = "umk-commercial";
 const RUNS_STORAGE_KEY_V2 = "betamobix_runs_v2";
 const LEGACY_RUNS_STORAGE_KEY_V1 = "betamobix_runs_v1";
@@ -139,6 +160,7 @@ export default function App() {
       const { appId, view } = readInitialUrlParams();
       setActiveAppId(appId);
       setTab(view);
+      setVisitedTabs((prev) => (prev.has(view) ? prev : new Set([...prev, view])));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -259,14 +281,67 @@ export default function App() {
     return () => controller.abort();
   }, [activeAppId, reloadNonce, persistRunsByApp]);
 
+  const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set([readInitialUrlParams().view]));
+  const drawerRef = useRef<HTMLDialogElement | null>(null);
+  const drawerBackdropDownRef = useRef(false);
+
+  const openNavDrawer = useCallback(() => {
+    const el = drawerRef.current;
+    if (el && !el.open) {
+      try {
+        el.showModal();
+      } catch {
+        el.setAttribute("open", "true");
+      }
+    }
+  }, []);
+
+  const closeNavDrawer = useCallback(() => {
+    const el = drawerRef.current;
+    if (el && el.open) {
+      el.close();
+    }
+  }, []);
+
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev.has(tab) ? prev : new Set([...prev, tab])));
+  }, [tab]);
+
+  // Close mobile drawer automatically if viewport widens to desktop lg breakpoint while open
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) closeNavDrawer();
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [closeNavDrawer]);
+
   const handleSelectApp = (nextAppId: string) => {
     setActiveAppId(nextAppId);
+    setVisitedTabs(new Set([tab]));
     syncUrlParams(nextAppId, tab);
   };
 
   const handleSelectTab = (nextTab: TabId) => {
-    setTab(nextTab);
-    syncUrlParams(activeAppId, nextTab);
+    const applyTab = () => {
+      setVisitedTabs((prev) => (prev.has(nextTab) ? prev : new Set([...prev, nextTab])));
+      setTab(nextTab);
+      syncUrlParams(activeAppId, nextTab);
+      closeNavDrawer();
+    };
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => unknown;
+    };
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (typeof doc.startViewTransition === "function" && !prefersReduced) {
+      doc.startViewTransition(() => flushSync(applyTab));
+    } else {
+      applyTab();
+    }
   };
 
   const recordStartedRun = (run: TestRun) => {
@@ -318,85 +393,133 @@ export default function App() {
   const activeRuns = runsByApp[activeAppId] || [];
   const activeLogs = liveLogsByApp[activeAppId] || [];
   const activeTargetContext = targetContextByApp[activeAppId] || null;
+  const hasRunningTest = activeRuns.some((r) => r.status === "RUNNING");
+  const latestRun = activeRuns[0] || null;
 
-  const tabs: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: "audit", label: "Executive Audit & Critic Loop", icon: Activity },
+  const tabs: {
+    id: TabId;
+    label: string;
+    group: "Inspect" | "Operate";
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: "audit", label: "Executive Audit & Critic Loop", group: "Inspect", icon: Activity },
     {
       id: "emulator",
       label: audit.capabilities?.multiFaceDisguise ? "Device Emulator & Faces" : "Device Emulator",
+      group: "Inspect",
       icon: Smartphone,
     },
-    { id: "custom", label: "Custom Test Studio", icon: Sparkles },
-    { id: "runner", label: "Automated Test Runner", icon: Play },
-    { id: "devices", label: "USB / IP ADB & iOS Lab", icon: Usb },
-    { id: "uat", label: "UAT Criteria Matrix", icon: ClipboardCheck },
+    { id: "uat", label: "UAT Criteria Matrix", group: "Inspect", icon: ClipboardCheck },
+    { id: "custom", label: "Custom Test Studio", group: "Operate", icon: Sparkles },
+    { id: "runner", label: "Automated Test Runner", group: "Operate", icon: Play },
+    { id: "devices", label: "USB / IP ADB & iOS Lab", group: "Operate", icon: Usb },
   ];
+
+  const renderWorkspaceNav = (compact = false) => (
+    <div className="space-y-4">
+      {(["Inspect", "Operate"] as const).map((groupName) => (
+        <div key={groupName} className="space-y-1">
+          <div className="px-2.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+            {groupName}
+          </div>
+          <div className="space-y-1">
+            {tabs
+              .filter((item) => item.group === groupName)
+              .map(({ id, label, icon: Icon }) => {
+                const isActive = tab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => handleSelectTab(id)}
+                    className={`w-full px-3 ${
+                      compact ? "py-2.5" : "py-2"
+                    } rounded-xl text-left text-xs font-bold flex items-center gap-2.5 cursor-pointer transition-colors border-l-2 ${
+                      isActive
+                        ? "bg-cyan-500/15 text-cyan-300 border-cyan-400"
+                        : "border-transparent text-slate-300 hover:bg-slate-800/80 hover:text-white"
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-cyan-400" : "text-slate-400"}`} />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-sm shrink-0">
+      <header className="border-b border-slate-800 bg-slate-900/85 backdrop-blur sticky top-0 z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+            <button
+              type="button"
+              onClick={openNavDrawer}
+              aria-label="Open Workspace Navigation"
+              className="lg:hidden p-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-500 cursor-pointer"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div className="w-8 h-8 rounded-xl bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">
               βX
             </div>
-            <div>
-              <h1 className="text-sm sm:text-base font-black text-white tracking-tight flex items-center gap-2 flex-wrap">
-                <span>
-                  _bEtaMobiX <span className="text-cyan-400 font-normal">· Sankofa Digital PWA QA Studio</span>
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                    studioInfo?.runtimeMode === "vercel-cloud"
-                      ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40"
-                  }`}
-                >
-                  {studioInfo?.runtimeMode === "vercel-cloud" ? "Cloud Live Probe" : "Local Host + ADB"}
-                </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-sm font-black text-white tracking-tight">
+                _bEtaMobiX <span className="hidden sm:inline text-cyan-400 font-normal">· QA Studio</span>
               </h1>
-              <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                <label htmlFor="active-pwa-select" className="sr-only">
-                  Active PWA
-                </label>
-                <select
-                  id="active-pwa-select"
-                  aria-label="Active PWA"
-                  value={activeAppId}
-                  onChange={(e) => handleSelectApp(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-cyan-400"
-                >
-                  {(apps.length > 0 ? apps : audit.stagedApps || []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.auditState || a.status})
-                    </option>
-                  ))}
-                </select>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Studio URL: {studioInfo?.primaryShareUrl || window.location.origin}
-                </span>
-              </div>
+              <label htmlFor="active-pwa-select" className="sr-only">
+                Active PWA
+              </label>
+              <select
+                id="active-pwa-select"
+                aria-label="Active PWA"
+                value={activeAppId}
+                onChange={(e) => handleSelectApp(e.target.value)}
+                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-400"
+              >
+                {(apps.length > 0 ? apps : audit.stagedApps || []).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.auditState || a.status})
+                  </option>
+                ))}
+              </select>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                  (activeApp?.auditState || audit.auditState) === "AUDITED"
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                    : "bg-amber-500/15 text-amber-300 border-amber-500/40"
+                }`}
+              >
+                {activeApp?.auditState || audit.auditState}
+              </span>
             </div>
           </div>
 
-          <nav aria-label="Studio Workspaces" className="flex flex-wrap gap-1.5">
-            {tabs.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={tab === id ? "page" : undefined}
-                onClick={() => handleSelectTab(id)}
-                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  tab === id
-                    ? "bg-cyan-500 text-slate-950"
-                    : "bg-slate-800/80 text-slate-300 hover:bg-slate-700"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
+          <div className="flex items-center gap-2 flex-wrap">
+            {hasRunningTest ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[10px] font-mono font-bold animate-pulse">
+                Test Run Active
+              </span>
+            ) : latestRun ? (
+              <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-mono">
+                Last Run: {latestRun.status} ({activeRuns.length})
+              </span>
+            ) : null}
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                studioInfo?.runtimeMode === "vercel-cloud"
+                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"
+                  : "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40"
+              }`}
+            >
+              {studioInfo?.runtimeMode === "vercel-cloud" ? "Cloud Live Probe" : "Local Host + ADB"}
+            </span>
+          </div>
         </div>
 
         {loadError && (
@@ -415,67 +538,138 @@ export default function App() {
         )}
       </header>
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
-        {tab === "audit" && (
-          <ExecutiveAuditView
-            key={`audit-${audit.appId}`}
-            audit={audit}
-            studioInfo={studioInfo}
-            latestRun={activeRuns[0] || null}
-            onLaunchProbe={() => handleSelectTab("runner")}
-          />
-        )}
-        {tab === "emulator" && (
-          <EmulatorWorkbenchView
-            key={`emulator-${audit.appId}`}
-            audit={audit}
-            activeApp={activeApp}
-            studioInfo={studioInfo}
-            devices={devices}
-            targetContext={activeTargetContext}
-            onUpdateTargetContext={(ctx) =>
-              setTargetContextByApp((prev) => ({ ...prev, [audit.appId]: ctx }))
-            }
-            onRunInRunner={(ctx) => {
-              setTargetContextByApp((prev) => ({ ...prev, [audit.appId]: ctx }));
-              handleSelectTab("runner");
-            }}
-          />
-        )}
-        {tab === "custom" && (
-          <CustomTestStudioView
-            key={`custom-${audit.appId}`}
-            audit={audit}
-            studioInfo={studioInfo}
-            onOpenRunner={() => handleSelectTab("runner")}
-            onCustomRunStarted={(run) => {
-              recordStartedRun(run);
-              handleSelectTab("runner");
-            }}
-          />
-        )}
-        {tab === "runner" && (
-          <TestRunnerView
-            key={`runner-${audit.appId}`}
-            audit={audit}
-            activeApp={activeApp}
-            studioInfo={studioInfo}
-            runs={activeRuns}
-            liveLogs={activeLogs}
-            targetContext={activeTargetContext}
-            onRunStarted={recordStartedRun}
-          />
-        )}
-        {tab === "devices" && (
-          <DeviceLabView
-            key={`devices-${audit.appId}`}
-            studioInfo={studioInfo}
-            devices={devices}
-            onRefreshDevices={refreshDevices}
-          />
-        )}
-        {tab === "uat" && <UatMatrixView key={`uat-${audit.appId}`} audit={audit} />}
-      </main>
+      <dialog
+        ref={drawerRef}
+        id="studio-nav-drawer"
+        aria-label="Studio Workspaces Drawer"
+        onCancel={(e) => {
+          e.preventDefault();
+          closeNavDrawer();
+        }}
+        onPointerDown={(e) => {
+          drawerBackdropDownRef.current = e.target === e.currentTarget;
+        }}
+        onPointerUp={(e) => {
+          if (drawerBackdropDownRef.current && e.target === e.currentTarget) {
+            closeNavDrawer();
+          }
+          drawerBackdropDownRef.current = false;
+        }}
+        className="studio-drawer lg:hidden"
+      >
+        <div className="studio-drawer-sheet bg-slate-900 border-r border-slate-800 p-4 flex flex-col gap-4">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-xs">
+                βX
+              </div>
+              <span className="text-xs font-black text-white">Workspaces</span>
+            </div>
+            <button
+              type="button"
+              onClick={closeNavDrawer}
+              aria-label="Close Workspace Navigation"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <nav aria-label="Mobile Studio Workspaces">{renderWorkspaceNav(true)}</nav>
+          <div className="mt-auto pt-3 border-t border-slate-800 text-[10px] font-mono text-slate-400 break-all">
+            Studio: {studioInfo?.primaryShareUrl || window.location.origin}
+          </div>
+        </div>
+      </dialog>
+
+      <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
+        <aside className="hidden lg:block w-60 shrink-0">
+          <nav aria-label="Studio Workspaces" className="sticky top-20 space-y-5">
+            {renderWorkspaceNav(false)}
+            <div className="px-2.5 pt-3 border-t border-slate-800/80 text-[11px] font-mono text-slate-400 space-y-1">
+              <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Studio Origin</div>
+              <div className="truncate">{studioInfo?.primaryShareUrl || window.location.origin}</div>
+            </div>
+          </nav>
+        </aside>
+
+        <main className="flex-1 min-w-0">
+          <div key={audit.appId}>
+            {visitedTabs.has("audit") && (
+              <TabPanelSlot active={tab === "audit"}>
+                <ExecutiveAuditView
+                  key={`audit-${audit.appId}`}
+                  audit={audit}
+                  studioInfo={studioInfo}
+                  latestRun={activeRuns[0] || null}
+                  onLaunchProbe={() => handleSelectTab("runner")}
+                />
+              </TabPanelSlot>
+            )}
+            {visitedTabs.has("emulator") && (
+              <TabPanelSlot active={tab === "emulator"}>
+                <EmulatorWorkbenchView
+                  key={`emulator-${audit.appId}`}
+                  audit={audit}
+                  activeApp={activeApp}
+                  studioInfo={studioInfo}
+                  devices={devices}
+                  targetContext={activeTargetContext}
+                  onUpdateTargetContext={(ctx) =>
+                    setTargetContextByApp((prev) => ({ ...prev, [audit.appId]: ctx }))
+                  }
+                  onRunInRunner={(ctx) => {
+                    setTargetContextByApp((prev) => ({ ...prev, [audit.appId]: ctx }));
+                    handleSelectTab("runner");
+                  }}
+                />
+              </TabPanelSlot>
+            )}
+            {visitedTabs.has("custom") && (
+              <TabPanelSlot active={tab === "custom"}>
+                <CustomTestStudioView
+                  key={`custom-${audit.appId}`}
+                  audit={audit}
+                  studioInfo={studioInfo}
+                  onOpenRunner={() => handleSelectTab("runner")}
+                  onCustomRunStarted={(run) => {
+                    recordStartedRun(run);
+                    handleSelectTab("runner");
+                  }}
+                />
+              </TabPanelSlot>
+            )}
+            {visitedTabs.has("runner") && (
+              <TabPanelSlot active={tab === "runner"}>
+                <TestRunnerView
+                  key={`runner-${audit.appId}`}
+                  audit={audit}
+                  activeApp={activeApp}
+                  studioInfo={studioInfo}
+                  runs={activeRuns}
+                  liveLogs={activeLogs}
+                  targetContext={activeTargetContext}
+                  onRunStarted={recordStartedRun}
+                />
+              </TabPanelSlot>
+            )}
+            {visitedTabs.has("devices") && (
+              <TabPanelSlot active={tab === "devices"}>
+                <DeviceLabView
+                  key={`devices-${audit.appId}`}
+                  studioInfo={studioInfo}
+                  devices={devices}
+                  onRefreshDevices={refreshDevices}
+                />
+              </TabPanelSlot>
+            )}
+            {visitedTabs.has("uat") && (
+              <TabPanelSlot active={tab === "uat"}>
+                <UatMatrixView key={`uat-${audit.appId}`} audit={audit} />
+              </TabPanelSlot>
+            )}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

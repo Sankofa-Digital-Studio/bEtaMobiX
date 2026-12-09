@@ -1,7 +1,139 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    color-scheme: dark;
+    accent-color: #06b6d4;
+    scrollbar-color: #334155 #020617;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #020617;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+      border: 2px solid #020617;
+    }
+  }
+
   body {
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(2, 6, 23, 0.8);
+  backdrop-filter: blur(4px);
+  overscroll-behavior: contain;
+}
+
+dialog.studio-drawer {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: transparent;
+  border: none;
+  color: inherit;
+}
+
+.studio-drawer-sheet {
+  width: min(86vw, 310px);
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.studio-view-panel.is-inactive {
+  content-visibility: hidden;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+@supports not (content-visibility: hidden) {
+  .studio-view-panel.is-inactive {
+    display: none;
+  }
+}
+
+.studio-table-region {
+  container-type: inline-size;
+  container-name: studio-table;
+}
+
+@container studio-table (max-width: 639px) {
+  .studio-responsive-table {
+    display: block;
+    width: 100%;
+  }
+
+  .studio-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .studio-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .studio-responsive-table tbody tr {
+    display: block;
+    width: 100%;
+    margin-bottom: 0.75rem;
+    border: 1px solid #1e293b;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    background: rgba(15, 23, 42, 0.65);
+  }
+
+  .studio-responsive-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .studio-responsive-table tbody td {
+    display: block;
+    width: 100%;
+    max-width: none;
+    padding: 0.35rem 0 !important;
+    border: 0 !important;
+  }
+
+  .studio-responsive-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.65rem;
+    line-height: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+    font-weight: 700;
+    margin-bottom: 0.15rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
   }
 }

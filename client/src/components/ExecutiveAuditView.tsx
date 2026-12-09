@@ -176,30 +176,40 @@ export const ExecutiveAuditView: React.FC<Props> = ({
 
           {/* Multiperspective Peer Review Critic Loop */}
           {audit.personas?.length > 0 && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden">
-              <div className="border-b border-slate-800 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <details open className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden group">
+              <summary className="border-b border-slate-800 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer list-none select-none">
                 <div>
-                  <h3 className="text-base font-bold text-white">Multiperspective Peer Review · Critic Loop</h3>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <span>Multiperspective Peer Review · Critic Loop</span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-800 text-[10px] font-mono text-slate-300">
+                      {audit.personas.length} personas
+                    </span>
+                  </h3>
                   <p className="text-xs text-slate-400">
                     Zero-prior-knowledge adversarial attacks &amp; verified engineering resolutions
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {audit.personas.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setSelectedPersonaId(p.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                        selectedPersonaId === p.id
-                          ? "bg-cyan-500 text-slate-950"
-                          : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                      }`}
-                    >
-                      {p.name} ({p.beforeScore}→{p.afterScore})
-                    </button>
-                  ))}
-                </div>
+                <span className="text-[11px] font-mono text-cyan-400">
+                  <span className="group-open:hidden">Expand</span>
+                  <span className="hidden group-open:inline">Collapse</span>
+                </span>
+              </summary>
+
+              <div className="px-5 pt-4 flex flex-wrap gap-1.5">
+                {audit.personas.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPersonaId(p.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      selectedPersonaId === p.id
+                        ? "bg-cyan-500 text-slate-950"
+                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    }`}
+                  >
+                    {p.name} ({p.beforeScore}→{p.afterScore})
+                  </button>
+                ))}
               </div>
 
               {activePersona && (
@@ -236,19 +246,31 @@ export const ExecutiveAuditView: React.FC<Props> = ({
                   </div>
                 </div>
               )}
-            </div>
+            </details>
           )}
 
           {/* Metacognitive Top 2% Growth Matrix & NO-AUTOPILOT Guardrails */}
           {audit.growthMatrix?.length > 0 && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden">
-              <div className="border-b border-slate-800 px-5 py-4">
+            <details className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden group">
+              <summary className="border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3 cursor-pointer list-none select-none">
                 <h3 className="text-base font-bold text-white">
                   Metacognitive Exponential Growth Matrix (Top 15% Secrets · Top 2% Execution · NO AUTOPILOT)
                 </h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <span className="text-[11px] font-mono text-cyan-400 shrink-0">
+                  <span className="group-open:hidden">Expand ({audit.growthMatrix.length})</span>
+                  <span className="hidden group-open:inline">Collapse</span>
+                </span>
+              </summary>
+              <div
+                role="region"
+                aria-label="Metacognitive Growth Matrix"
+                tabIndex={0}
+                className="overflow-x-auto studio-table-region p-2 sm:p-0"
+              >
+                <table className="w-full text-left text-xs studio-responsive-table">
+                  <caption className="sr-only">
+                    Metacognitive Exponential Growth Matrix pillars, industry secrets, implemented architecture, and guardrails
+                  </caption>
                   <thead className="bg-slate-950/80 text-slate-400 uppercase text-[11px]">
                     <tr>
                       <th className="px-4 py-3">Pillar</th>
@@ -260,16 +282,24 @@ export const ExecutiveAuditView: React.FC<Props> = ({
                   <tbody className="divide-y divide-slate-800 text-slate-200">
                     {audit.growthMatrix.map((row) => (
                       <tr key={row.pillar} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-3 font-bold text-cyan-300">{row.pillar}</td>
-                        <td className="px-4 py-3">{row.secret}</td>
-                        <td className="px-4 py-3">{row.execution}</td>
-                        <td className="px-4 py-3 text-emerald-300 font-medium">{row.guardrail}</td>
+                        <td data-label="Pillar" className="px-4 py-3 font-bold text-cyan-300">
+                          {row.pillar}
+                        </td>
+                        <td data-label="Top 15% Industry Secret" className="px-4 py-3">
+                          {row.secret}
+                        </td>
+                        <td data-label="Implemented Architecture" className="px-4 py-3">
+                          {row.execution}
+                        </td>
+                        <td data-label="No-Autopilot Guardrail" className="px-4 py-3 text-emerald-300 font-medium">
+                          {row.guardrail}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </div>
+            </details>
           )}
         </>
       )}

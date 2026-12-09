@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Smartphone, Tablet, Monitor, RotateCw, ExternalLink, Play, Send, Shield } from "lucide-react";
 import { AppSummary, AuditPayload, DeviceScanPayload, StudioInfo, TargetContext } from "../types";
 
@@ -57,6 +57,22 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
         : `${audit.appName} Multi-Device Verification`)
   );
   const [adbLaunchMsg, setAdbLaunchMsg] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageWidth, setStageWidth] = useState(960);
+  const [scaleMode, setScaleMode] = useState<"fit" | "actual">("fit");
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const measured = entries[0]?.contentRect?.width ?? 0;
+      if (measured > 0) {
+        setStageWidth(measured);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!hasLocalPreview && targetSource === "local") {
@@ -77,6 +93,8 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
   const dims = PRESETS[preset];
   const frameW = landscape ? dims.h : dims.w;
   const frameH = landscape ? dims.w : dims.h;
+  const fitScale = Math.min(1, Math.max(0.25, (stageWidth - 16) / frameW));
+  const activeScale = scaleMode === "fit" ? fitScale : 1;
 
   const buildContext = (overrides: Partial<TargetContext> = {}): TargetContext => ({
     appId: audit.appId,
@@ -290,9 +308,40 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
       </div>
 
       {/* Interactive Sandboxed Device Frame */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 flex flex-col items-center overflow-auto">
+      <div
+        ref={stageRef}
+        className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 flex flex-col overflow-auto"
+      >
         <div className="w-full flex items-center justify-between gap-2 text-xs text-slate-400 mb-4 flex-wrap">
-          <span className="font-mono">{dims.badge} · {frameW}×{frameH}px</span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono">
+              {dims.badge} · {frameW}×{frameH}px · {Math.round(activeScale * 100)}%
+            </span>
+            <div className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[10px] font-mono">
+              <button
+                type="button"
+                aria-pressed={scaleMode === "fit"}
+                onClick={() => setScaleMode("fit")}
+                className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+                  scaleMode === "fit" ? "bg-cyan-500 text-slate-950 font-bold" : "text-slate-300 hover:text-white"
+                }`}
+              >
+                Fit
+              </button>
+              <button
+                type="button"
+                aria-pressed={scaleMode === "actual"}
+                onClick={() => setScaleMode("actual")}
+                className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+                  scaleMode === "actual"
+                    ? "bg-cyan-500 text-slate-950 font-bold"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                100%
+              </button>
+            </div>
+          </div>
           <div className="flex items-center gap-2">
             {useProxy && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono">
@@ -305,25 +354,38 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
         </div>
 
         <div
-          className="rounded-[28px] border-[6px] border-slate-700 bg-slate-950 shadow-2xl overflow-hidden flex flex-col shrink-0"
-          style={{ width: Math.min(frameW, 1100), height: Math.min(frameH, 760) }}
+          className="relative shrink-0 mx-auto"
+          style={{
+            width: Math.round(frameW * activeScale),
+            height: Math.round(frameH * activeScale),
+          }}
         >
-          {preset === "ios" && !landscape && (
-            <div className="h-6 bg-slate-950 flex items-center justify-center border-b border-slate-900">
-              <div className="w-24 h-3.5 rounded-full bg-slate-800" />
-            </div>
-          )}
-          <iframe
-            key={iframeSrc}
-            title={`_bEtaMobiX Device Emulator Preview — ${audit.appName}`}
-            src={iframeSrc}
-            sandbox={
-              useProxy
-                ? "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
-                : undefined
-            }
-            className="w-full h-full bg-white border-0"
-          />
+          <div
+            className="rounded-[28px] border-[6px] border-slate-700 bg-slate-950 shadow-2xl overflow-hidden flex flex-col origin-top-left"
+            style={{
+              width: frameW,
+              height: frameH,
+              transform: `scale(${activeScale})`,
+              transformOrigin: "top left",
+            }}
+          >
+            {preset === "ios" && !landscape && (
+              <div className="h-6 bg-slate-950 flex items-center justify-center border-b border-slate-900">
+                <div className="w-24 h-3.5 rounded-full bg-slate-800" />
+              </div>
+            )}
+            <iframe
+              key={iframeSrc}
+              title={`_bEtaMobiX Device Emulator Preview — ${audit.appName}`}
+              src={iframeSrc}
+              sandbox={
+                useProxy
+                  ? "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+                  : undefined
+              }
+              className="w-full h-full bg-white border-0"
+            />
+          </div>
         </div>
       </div>
     </div>

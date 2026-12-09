@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { X, RotateCcw, ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
 import {
   ClarificationQuestion,
@@ -47,6 +47,8 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
   const [answers, setAnswers] = useState<WizardAnswers>({});
   const [title, setTitle] = useState(initialTitle);
   const [userText, setUserText] = useState(initialUserText);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const pointerDownOnBackdropRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -75,6 +77,27 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
       setUserText(initialUserText);
     }
   }, [appId, isOpen, initialTitle, initialUserText, existingDraft]);
+
+  useEffect(() => {
+    const dialogEl = dialogRef.current;
+    if (!dialogEl) return;
+    if (isOpen && questions.length > 0) {
+      if (!dialogEl.open) {
+        try {
+          dialogEl.showModal();
+        } catch {
+          dialogEl.setAttribute("open", "true");
+        }
+      }
+    } else if (dialogEl.open) {
+      dialogEl.close();
+    }
+    return () => {
+      if (dialogEl.open) {
+        dialogEl.close();
+      }
+    };
+  }, [isOpen, questions.length]);
 
   const persistDraft = (nextIdx: number, nextAnswers: WizardAnswers) => {
     if (!isOpen || questions.length === 0) return;
@@ -152,11 +175,24 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
       : "CHECKBOXES";
 
   return (
-    <div
-      role="dialog"
+    <dialog
+      ref={dialogRef}
       aria-modal="true"
-      aria-label="Test Scope Clarification Carousel"
-      className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+      aria-labelledby="scope-carousel-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        handleCancelOrClose();
+      }}
+      onPointerDown={(e) => {
+        pointerDownOnBackdropRef.current = e.target === e.currentTarget;
+      }}
+      onPointerUp={(e) => {
+        if (pointerDownOnBackdropRef.current && e.target === e.currentTarget) {
+          handleCancelOrClose();
+        }
+        pointerDownOnBackdropRef.current = false;
+      }}
+      className="m-auto p-0 bg-transparent border-0 text-slate-100 max-w-none max-h-none overflow-visible"
     >
       {/* Fixed, invariant width & height across every carousel slide */}
       <div className="w-[680px] max-w-[94vw] h-[540px] max-h-[88vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl grid grid-rows-[auto_1fr_auto] overflow-hidden">
@@ -192,12 +228,14 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
         {/* Fixed-Height Scrollable Slide Body */}
         <div className="overflow-y-auto px-6 py-5 space-y-4">
           <div className="space-y-1.5">
-            <h3 className="text-base font-bold text-white leading-snug">{q.prompt}</h3>
+            <h3 id="scope-carousel-title" className="text-base font-bold text-white leading-snug">
+              {q.prompt}
+            </h3>
             <p className="text-xs text-slate-400">{q.rationale}</p>
           </div>
 
           {(q.type === "yes_no" || q.type === "true_false") && (
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div role="radiogroup" aria-labelledby="scope-carousel-title" className="grid grid-cols-2 gap-3 pt-2">
               {[
                 { v: true, label: q.type === "yes_no" ? "Yes" : "True", desc: "Enforce this rule in generated test" },
                 { v: false, label: q.type === "yes_no" ? "No" : "False", desc: "Skip this check for this scenario" },
@@ -207,6 +245,8 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
                   <button
                     key={choice.label}
                     type="button"
+                    role="radio"
+                    aria-checked={selected}
                     onClick={() => updateAnswer(choice.v)}
                     className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                       selected
@@ -226,13 +266,15 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
           )}
 
           {q.type === "single_select" && (
-            <div className="space-y-2 pt-1">
+            <div role="radiogroup" aria-labelledby="scope-carousel-title" className="space-y-2 pt-1">
               {(q.options || []).map((opt) => {
                 const selected = val === opt.value;
                 return (
                   <button
                     key={opt.value}
                     type="button"
+                    role="radio"
+                    aria-checked={selected}
                     onClick={() => updateAnswer(opt.value)}
                     className={`w-full p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
                       selected
@@ -329,6 +371,6 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

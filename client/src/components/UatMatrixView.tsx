@@ -60,8 +60,16 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+      <div
+        role="region"
+        aria-label="User Acceptance Testing Criteria Matrix"
+        tabIndex={0}
+        className="overflow-x-auto studio-table-region p-2 sm:p-0"
+      >
+        <table className="w-full text-left text-xs studio-responsive-table">
+          <caption className="sr-only">
+            User Acceptance Testing acceptance criteria by audience, dimension, target devices, and test mapping
+          </caption>
           <thead className="bg-slate-950/80 text-slate-400 uppercase text-[11px]">
             <tr>
               <th className="px-4 py-3">UAT ID</th>
@@ -75,12 +83,24 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
           <tbody className="divide-y divide-slate-800 text-slate-200">
             {filtered.map((row) => (
               <tr key={row.id} className="hover:bg-slate-800/40">
-                <td className="px-4 py-3 font-mono font-bold text-cyan-300">{row.id}</td>
-                <td className="px-4 py-3 font-semibold">{row.audience}</td>
-                <td className="px-4 py-3">{row.dimension}</td>
-                <td className="px-4 py-3 text-slate-300">{row.devices}</td>
-                <td className="px-4 py-3 max-w-md">{row.criteria}</td>
-                <td className="px-4 py-3 font-mono text-[11px] text-emerald-300">{row.testFile}</td>
+                <td data-label="UAT ID" className="px-4 py-3 font-mono font-bold text-cyan-300">
+                  {row.id}
+                </td>
+                <td data-label="Audience" className="px-4 py-3 font-semibold">
+                  {row.audience}
+                </td>
+                <td data-label="Dimension" className="px-4 py-3">
+                  {row.dimension}
+                </td>
+                <td data-label="Devices" className="px-4 py-3 text-slate-300">
+                  {row.devices}
+                </td>
+                <td data-label="Acceptance Criteria" className="px-4 py-3 max-w-md">
+                  {row.criteria}
+                </td>
+                <td data-label="Automated Test Mapping" className="px-4 py-3 font-mono text-[11px] text-emerald-300">
+                  {row.testFile}
+                </td>
               </tr>
             ))}
           </tbody>
