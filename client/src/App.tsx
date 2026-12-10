@@ -16,8 +16,8 @@ import { DeviceLabView } from "./components/DeviceLabView";
 import { UatMatrixView } from "./components/UatMatrixView";
 import { CustomTestStudioView } from "./components/CustomTestStudioView";
 
-type TabId = "audit" | "emulator" | "custom" | "runner" | "devices" | "uat";
-const VALID_TABS = new Set<TabId>(["audit", "emulator", "custom", "runner", "devices", "uat"]);
+type TabId = "home" | "audit" | "emulator" | "custom" | "runner" | "devices" | "uat";
+const VALID_TABS = new Set<TabId>(["home", "audit", "emulator", "custom", "runner", "devices", "uat"]);
 
 const TabPanelSlot: React.FC<{ active: boolean; children: React.ReactNode }> = ({ active, children }) => {
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -46,13 +46,13 @@ function readInitialUrlParams(): { appId: string; view: TabId } {
   try {
     const params = new URLSearchParams(window.location.search);
     const rawApp = (params.get("app") || DEFAULT_APP_ID).trim().toLowerCase();
-    const rawView = (params.get("view") || "audit").trim().toLowerCase() as TabId;
+    const rawView = (params.get("view") || "home").trim().toLowerCase() as TabId;
     return {
       appId: rawApp || DEFAULT_APP_ID,
-      view: VALID_TABS.has(rawView) ? rawView : "audit",
+      view: VALID_TABS.has(rawView) ? rawView : "home",
     };
   } catch {
-    return { appId: DEFAULT_APP_ID, view: "audit" };
+    return { appId: DEFAULT_APP_ID, view: "home" };
   }
 }
 
@@ -457,21 +457,22 @@ export default function App() {
       <header className="border-b border-slate-800 bg-slate-900/85 backdrop-blur sticky top-0 z-30">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap min-w-0">
-            <button
+            {tab !== "home" && <button
               type="button"
               onClick={openNavDrawer}
               aria-label="Open Workspace Navigation"
               className="lg:hidden min-w-[40px] min-h-[40px] p-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-500 cursor-pointer flex items-center justify-center"
             >
               <Menu className="w-4 h-4" />
-            </button>
+            </button>}
             <div className="w-8 h-8 rounded-xl bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">
               βX
             </div>
             <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <h1 className="text-sm font-black text-white tracking-tight">
-                _bEtaMobiX <span className="hidden sm:inline text-cyan-400 font-normal">· QA Studio</span>
-              </h1>
+              <button type="button" onClick={() => handleSelectTab("home")} className="min-h-11 text-sm font-bold text-white hover:text-cyan-300">
+                bEtaMobiX <span className="hidden sm:inline font-normal text-slate-400">QA Studio</span>
+              </button>
+              {tab !== "home" && <>
               <label htmlFor="active-pwa-select" className="sr-only">
                 Active PWA
               </label>
@@ -497,10 +498,11 @@ export default function App() {
               >
                 {activeApp?.auditState || audit.auditState}
               </span>
+              </>}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          {tab !== "home" && <div className="flex items-center gap-2 flex-wrap">
             {hasRunningTest ? (
               <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[10px] font-mono font-bold animate-pulse">
                 Test Run Active
@@ -519,7 +521,7 @@ export default function App() {
             >
               {studioInfo?.runtimeMode === "vercel-cloud" ? "Cloud Live Probe" : "Local Host + ADB"}
             </span>
-          </div>
+          </div>}
         </div>
 
         {loadError && (
@@ -582,7 +584,7 @@ export default function App() {
       </dialog>
 
       <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
-        <aside className="hidden lg:block w-60 shrink-0">
+        {tab !== "home" && <aside className="hidden lg:block w-60 shrink-0">
           <nav aria-label="Studio Workspaces" className="sticky top-20 space-y-5">
             {renderWorkspaceNav(false)}
             <div className="px-2.5 pt-3 border-t border-slate-800/80 text-[11px] font-mono text-slate-400 space-y-1">
@@ -590,9 +592,52 @@ export default function App() {
               <div className="truncate">{studioInfo?.primaryShareUrl || window.location.origin}</div>
             </div>
           </nav>
-        </aside>
+        </aside>}
 
         <main className="flex-1 min-w-0">
+          {tab === "home" && (
+            <section aria-labelledby="studio-home-title" className="mx-auto max-w-2xl pt-8 sm:pt-16">
+              <h1 id="studio-home-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                Test an app
+              </h1>
+              <p className="mt-3 text-slate-300">Choose an app, then preview it or run a test.</p>
+
+              <div className="mt-8">
+                <label htmlFor="home-app-select" className="block text-sm font-medium">App to test</label>
+                <select
+                  id="home-app-select"
+                  value={activeAppId}
+                  onChange={(event) => handleSelectApp(event.target.value)}
+                  className="mt-2 min-h-12 w-full rounded-xl border border-slate-600 bg-slate-900 px-3 text-base text-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-400"
+                >
+                  {(apps.length > 0 ? apps : audit.stagedApps || []).map((app) => (
+                    <option key={app.id} value={app.id}>{app.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <button type="button" onClick={() => handleSelectTab("runner")} className="min-h-12 rounded-xl bg-cyan-400 px-4 font-semibold text-slate-950 hover:bg-cyan-300">
+                  Run a test
+                </button>
+                <button type="button" onClick={() => handleSelectTab("emulator")} className="min-h-12 rounded-xl border border-slate-600 px-4 font-semibold hover:bg-slate-800">
+                  Preview app
+                </button>
+              </div>
+
+              <details className="mt-8 border-t border-slate-800">
+                <summary className="cursor-pointer py-4 text-sm font-medium text-slate-300">More tools</summary>
+                <div className="grid gap-2 pb-4 sm:grid-cols-2">
+                  {tabs.filter(({ id }) => id !== "runner" && id !== "emulator").map(({ id, label }) => (
+                    <button key={id} type="button" onClick={() => handleSelectTab(id)} className="min-h-11 rounded-lg px-3 text-left text-sm text-slate-200 hover:bg-slate-800">
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            </section>
+          )}
+
           <div key={audit.appId}>
             {visitedTabs.has("audit") && (
               <TabPanelSlot active={tab === "audit"}>
