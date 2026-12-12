@@ -699,7 +699,7 @@ export default function App() {
             )}
             {visitedTabs.has("devices") && (
               <TabPanelSlot active={tab === "devices"}>
-                <DeviceLabView
+                <DeviceLabView appId={activeAppId}
                   key={`devices-${audit.appId}`}
                   studioInfo={studioInfo}
                   devices={devices}

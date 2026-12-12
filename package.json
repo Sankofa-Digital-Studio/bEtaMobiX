@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "_bEtaMobiX — Smart Multi-Device PWA Testing Studio, Multiperspective Peer Review & Remote ADB/iOS QA Runner",
+  "description": "_bEtaMobiX \u2014 Smart Multi-Device PWA Testing Studio, Multiperspective Peer Review & Remote ADB/iOS QA Runner",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "server": "node server/index.mjs",
-    "start": "node server/index.mjs"
+    "start": "node server/index.mjs",
+    "test": "node --test server/tests/*.test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -16,7 +17,10 @@
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "ws": "^8.18.1"
+    "ws": "^8.18.1",
+    "@yume-chan/adb": "^2.6.4",
+    "@yume-chan/adb-credential-web": "^2.1.0",
+    "@yume-chan/adb-daemon-webusb": "^2.3.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.14",

@@ -3,13 +3,16 @@ import QRCode from "qrcode";
 import { Usb, Wifi, Globe, RefreshCw, Smartphone, Apple, Terminal } from "lucide-react";
 import { DeviceScanPayload, StudioInfo } from "../types";
 
+import { RemoteUsbRelay } from "./RemoteUsbRelay";
+
 interface Props {
+  appId: string;
   studioInfo: StudioInfo | null;
   devices: DeviceScanPayload | null;
   onRefreshDevices: () => void;
 }
 
-export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshDevices }) => {
+export const DeviceLabView: React.FC<Props> = ({ appId, studioInfo, devices, onRefreshDevices }) => {
   const [adbIp, setAdbIp] = useState("");
   const [adbPort, setAdbPort] = useState("5555");
   const [bridgeMsg, setBridgeMsg] = useState<string | null>(null);
@@ -243,6 +246,7 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
           </div>
         </div>
       </div>
+      <RemoteUsbRelay appId={appId} />
     </div>
   );
 };
