@@ -1,3 +1,4 @@
+import { registerUsbRelay } from "../server/usbRelay.mjs";
 import { createStudioApp, safeFetchAllowlisted } from "../server/createStudioApp.mjs";
 import { listAppSummaries } from "../server/appsRegistry.mjs";
 
@@ -348,5 +349,7 @@ const app = createStudioApp({
     };
   },
 });
+
+registerUsbRelay(app);
 
 export default app;

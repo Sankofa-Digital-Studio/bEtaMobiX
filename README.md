@@ -2,12 +2,12 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](LICENSE)
 [![CI Build](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml/badge.svg)](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml)
-[![Vercel Production](https://img.shields.io/badge/Vercel-Live%20Studio-000000?logo=vercel)](https://betamobix.vercel.app)
+[![Vercel Production](https://img.shields.io/badge/Vercel-Live%20Studio-000000?logo=vercel)](https://b-eta-mobi-x.vercel.app)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
 
 `_bEtaMobiX` is a full-stack mobile, tablet, desktop, and PWA testing & executive audit studio built for **Sankofa Digital**. It combines multiperspective UX/security auditing, a 3-face stealth device emulator, a structured Custom Test Studio + Prompt Generator carousel, remote test execution, downloadable HTML/Markdown/JSON audit reports, and physical Android ADB + Apple iOS device bridging.
 
-> **Live Cloud Deployment:** [https://betamobix.vercel.app](https://betamobix.vercel.app)
+> **Live Cloud Deployment:** [https://b-eta-mobi-x.vercel.app](https://b-eta-mobi-x.vercel.app)
 
 ---
 
@@ -60,3 +60,7 @@ Open `http://127.0.0.1:4170` locally or scan the LAN / tunnel QR code shown unde
 - [Support & Troubleshooting](SUPPORT.md)
 - [Changelog](CHANGELOG.md)
 - [MIT License](LICENSE)
+
+## Remote Android USB
+
+See the [preview readiness record](docs/REMOTE-WEBUSB-READINESS.md) for the relay setup and verification results.
