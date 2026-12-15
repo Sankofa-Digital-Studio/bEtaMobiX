@@ -27,9 +27,9 @@ jobs:
       - name: Syntax check serverless & local servers
         run: |
           node --check api/index.mjs
-          node --check server/index.mjs
-          node --check server/customTestEngine.mjs
-          node --check server/reportGenerator.mjs
+          for f in server/*.mjs; do
+            node --check "$f"
+          done
 
       - name: Run server regression tests
         run: npm test

@@ -1,0 +1,24 @@
+name: Cypress Tests
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  studio-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx cypress install
+      - run: npm run build
+      - name: Run the Studio smoke test
+        uses: cypress-io/github-action@v7
+        with:
+          install: false
+          start: npm start
+          wait-on: http://127.0.0.1:4170
