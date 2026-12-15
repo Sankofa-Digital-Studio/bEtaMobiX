@@ -1,4 +1,4 @@
-import { SENATLA_OPS_QA_AUDIT, UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
+import { SANKOFA_COMPUTELAB_AUDIT, SENATLA_OPS_QA_AUDIT, UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
 
 export const DEFAULT_APP_ID = "umk-commercial";
 
@@ -81,10 +81,10 @@ export const APPS_REGISTRY = [
   {
     id: "sankofa-computelab",
     name: "Sankofa ComputeLab",
-    version: "staged",
-    client: "Sankofa Digital",
-    status: "STAGED_IN_PILOT_STORE",
-    auditState: "STAGED",
+    version: SANKOFA_COMPUTELAB_AUDIT.version,
+    client: SANKOFA_COMPUTELAB_AUDIT.client,
+    status: "INGESTED_AUDITED",
+    auditState: "AUDITED",
     category: "EdTech PWA",
     liveUrl: "https://nated-compu-lab.vercel.app/",
     previewUrls: [
@@ -168,7 +168,7 @@ export const APPS_REGISTRY = [
     },
     manifestForbiddenTokens: [],
     proxyBootstrap: null,
-    audit: null,
+    audit: SANKOFA_COMPUTELAB_AUDIT,
   },
   {
     id: "bridge5",

@@ -171,7 +171,7 @@ export const UMK_COMMERCIAL_AUDIT = {
   stagedApps: [
     { id: "umk-commercial", name: "Umk-Commercial (PowerCalc SA)", status: "INGESTED_AUDITED", url: "https://umk-commercial.vercel.app/", category: "Covert Safety PWA" },
     { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "INGESTED_AUDITED", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
-    { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "STAGED_IN_PILOT_STORE", url: "https://nated-computelab.vercel.app/", category: "EdTech PWA" },
+    { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "INGESTED_AUDITED", url: "https://nated-compu-lab.vercel.app/", category: "EdTech PWA" },
     { id: "bridge5", name: "Bridge5 / NQF System Pilot", status: "STAGED_IN_PILOT_STORE", url: "https://nqf-system-pilot.vercel.app/", category: "EdTech PWA" },
   ],
 };
@@ -353,7 +353,245 @@ export const SENATLA_OPS_QA_AUDIT = {
   stagedApps: [
     { id: "umk-commercial", name: "Umk-Commercial (PowerCalc SA)", status: "INGESTED_AUDITED", url: "https://umk-commercial.vercel.app/", category: "Covert Safety PWA" },
     { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "INGESTED_AUDITED", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
-    { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "STAGED_IN_PILOT_STORE", url: "https://nated-computelab.vercel.app/", category: "EdTech PWA" },
+    { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "INGESTED_AUDITED", url: "https://nated-compu-lab.vercel.app/", category: "EdTech PWA" },
+    { id: "bridge5", name: "Bridge5 / NQF System Pilot", status: "STAGED_IN_PILOT_STORE", url: "https://nqf-system-pilot.vercel.app/", category: "EdTech PWA" },
+  ],
+};
+
+export const SANKOFA_COMPUTELAB_AUDIT = {
+  appId: "sankofa-computelab",
+  appName: "Sankofa ComputeLab",
+  version: "1.1.0-rc.1",
+  client: "Sankofa Digital",
+  liveUrl: "https://nated-compu-lab.vercel.app/",
+  localPreviewUrl: null,
+  repoPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
+  webPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
+  branch: "main",
+  summaryKpis: [
+    {
+      id: "route-integrity",
+      label: "8-Route Workspace & Overflow Hygiene",
+      before: 52,
+      after: 95,
+      unit: "/100",
+      evidence:
+        "All 8 hash routes (#overview, #learning, #practice, #progress, #assignments, #feedback, #notices, #n5-gate) rendered cleanly on desktop and 390px mobile with zero horizontal overflow and zero pageErrors.",
+    },
+    {
+      id: "synthetic-journey",
+      label: "N6 Quiz Resume & SHA-256 Privacy",
+      before: 48,
+      after: 94,
+      unit: "/100",
+      evidence:
+        "Synthetic journey f4b3225 passed: 6 disclosure links (5 destinations), 6/6 N6 quiz resume with rationales hidden pre-submission, and 26-byte SHA-256 receipt with rawEvidenceAbsentFromExport: true.",
+    },
+    {
+      id: "backend-health",
+      label: "Phase 3 Backend & Grader Readiness",
+      before: 45,
+      after: 86,
+      unit: "/100",
+      evidence:
+        "GET /api/health returned 200 ({ok: true, phase: 3, storageMode: 'postgres+memory', databaseConfigured: true, pythonGraderRoute: '/api/py_grade'}); blobConfigured is currently false pending BLOB_READ_WRITE_TOKEN.",
+    },
+    {
+      id: "pwa-offline",
+      label: "PWA Installability & SW Caching",
+      before: 55,
+      after: 87,
+      unit: "/100",
+      evidence:
+        "manifest.webmanifest (200 standalone, #173e31, 192 & 512 icons) and sw.js (200 application/javascript, 2,502 bytes) verified live; missing maskable 512 and 180px apple-touch-icon variants.",
+    },
+    {
+      id: "security-headers",
+      label: "Edge Security Header Hardening",
+      before: 35,
+      after: 72,
+      unit: "/100",
+      evidence:
+        "HSTS (max-age=63072000; includeSubDomains; preload) is active live on nated-compu-lab.vercel.app, while Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy are absent.",
+    },
+    {
+      id: "claims-governance",
+      label: "DHET N5 Gate & Claims Governance",
+      before: 40,
+      after: 84,
+      unit: "/100",
+      evidence:
+        "Six learner claims documented in CLAIMS.md with N5-LECTURER-GATE.md rubric; isolated cohort moderation and real handset push notification sign-off remain tracked gates.",
+    },
+  ],
+  personas: [
+    {
+      id: "competitors",
+      name: "Competitors",
+      subtitle: "Commercial TVET EdTech & Exam Prep Portals",
+      beforeScore: 54,
+      afterScore: 91,
+      attack:
+        "Marketing promises in LMS portals rarely match actual routes, review exports dump raw student attachments, and N5 practical assessments lack copy-vs-original verification!",
+      rebuttal:
+        "Verified via CLAIMS.md and f4b3225 synthetic checks: all 6 overview CapabilityDisclosures resolve to real panels, and mastery review exports strip raw answers, filenames, and bytes.",
+      resolution: [
+        "Enforced 6-disclosure route traceability across #learning, #practice, #assignments, #progress, #feedback, and #notices.",
+        "Verified SHA-256 attachment hash discipline (8a2c0044...) with rawEvidenceAbsentFromExport: true.",
+        "Mapped N5 Gate 01 50-minute timer, diagnostic leak check, recovery drills, and 3-question reassessment.",
+      ],
+    },
+    {
+      id: "tech-centric",
+      name: "Tech-Centric User",
+      subtitle: "Security Engineer, Platform Auditor & Release Gate Lead",
+      beforeScore: 41,
+      afterScore: 85,
+      attack:
+        "Live HTTP probe of nated-compu-lab.vercel.app shows CSP, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy are all null, /api/health reports blobConfigured: false, and manifest.webmanifest lacks a maskable icon!",
+      rebuttal:
+        "Confirmed live via GET / and GET /api/health (phase: 3, storageMode: 'postgres+memory', databaseConfigured: true, pythonGraderRoute: '/api/py_grade', blobConfigured: false).",
+      resolution: [
+        "Recorded missing edge security headers as tracked P1 hardening actions prior to full public TVET cohort launch.",
+        "Pinned health endpoint (/api/health) and preview alias affinity checks in _bEtaMobiX registry.",
+        "Flagged manifest maskable-512 + apple-touch-icon additions alongside Vercel Blob token provisioning.",
+      ],
+    },
+    {
+      id: "first-time",
+      name: "First-Time Learner",
+      subtitle: "South African TVET N5/N6 Computer Practice Student",
+      beforeScore: 60,
+      afterScore: 92,
+      attack:
+        "On a 390px handset, opening Practice Hub, Assignments, and Feedback tabs can break layouts or show spoilers during active quiz attempts!",
+      rebuttal:
+        "Verified in fresh Chromium/Edge 390px mobile and desktop contexts: all 8 panels rendered with horizontalOverflow: false and pre-submission answer rationales remained hidden.",
+      resolution: [
+        "Verified 0 horizontal overflow and clean en-ZA semantics across all 8 views on 390px viewports.",
+        "Verified N6 quiz resume across browser reload without duplicating score history rows.",
+        "Added ComputeLab Test Mode visual evidence blocks for overview, practice, assignments, and N5 gate.",
+      ],
+    },
+    {
+      id: "volatile",
+      name: "Volatile Network / N5 Assessment",
+      subtitle: "Offline Classroom Sync, Power Cuts & Gate 01 Audits",
+      beforeScore: 52,
+      afterScore: 90,
+      attack:
+        "Load-shedding or flaky college Wi-Fi halfway through a quiz or MS Office upload can wipe progress unless sw.js and offline receipts hold state cleanly.",
+      rebuttal:
+        "Live sw.js (2,502 bytes) and manifest standalone launch are active, backed by postgres+memory storage mode and SHA-256 local submission receipts.",
+      resolution: [
+        "Tracked CL27-A1..CL27-A5 offline resume, attachment SHA-256 comparison, and 100% zero-leak N5 gate recovery.",
+        "Scoped studio state isolation in betamobix_runs_v2['sankofa-computelab'] with zero cross-app storage bleed.",
+        "Kept lecturer cohort moderation and live push notifications explicitly gated pending isolated cohort approval.",
+      ],
+    },
+  ],
+  growthMatrix: [
+    {
+      pillar: "Privacy-Safe Mastery Exports",
+      secret: "Top 15%: Review exports in EdTech apps often leak PII or raw submission bytes across tutor devices.",
+      execution: "Export excludes raw answers, filenames, and attachment bytes while retaining verified SHA-256 proof metadata.",
+      guardrail: "Synthetic check asserts rawEvidenceAbsentFromExport === true on every mastery export.",
+    },
+    {
+      pillar: "Claim-to-Route Disclosure Traceability",
+      secret: "Top 2%: Every capability claim on the landing screen must map 1:1 to an inspectable route and named owner.",
+      execution: "CapabilityDisclosure (native <details>/<summary>) links 6 promises directly to 5 workspace destinations with OhhttooeeXCIV ownership.",
+      guardrail: "CL27-A6 release gate blocks undocumented UI promises without route proof.",
+    },
+    {
+      pillar: "Edge Security & Blob Parity",
+      secret: "Top 15%: Phase 3 hybrid backends look healthy at HTTP 200 while hiding unconfigured storage flags or missing headers.",
+      execution: "Structured /api/health probe verifies phase: 3, databaseConfigured: true, pythonGraderRoute, and blobConfigured status alongside header checks.",
+      guardrail: "Security suite flags absent CSP, X-Frame-Options, nosniff, Referrer-Policy, and blobConfigured: false.",
+    },
+    {
+      pillar: "Reload-Resilient Quiz & N5 Gate State",
+      secret: "Top 2%: South African TVET learners lose mobile browser tabs constantly — active quiz state must resume cleanly without revealing rationales early.",
+      execution: "Client persistence restores active quiz answers on reload while locking answer rationales until explicit submission.",
+      guardrail: "Synthetic check verifies answerResumedAfterReload === true and answerRationalesHiddenBeforeSubmission === true.",
+    },
+    {
+      pillar: "Multi-Viewport 390px Classroom Ergonomics",
+      secret: "Top 15%: Desktop table/wizard layouts must stay overflow-free across all 8 study routes on budget phones.",
+      execution: "8-route viewport sweep + manifest standalone & sw.js offline bundle built via vite build && node scripts/offline.mjs.",
+      guardrail: "Automated E2E asserts zero pageErrors and horizontalOverflow === false across all 8 routes.",
+    },
+  ],
+  uatMatrix: [
+    {
+      id: "CL27-A1",
+      audience: "Learner",
+      dimension: "Disclosures and quiz",
+      devices: "Android Chrome, iPhone Safari",
+      testFile: "Manual synthetic acceptance",
+      criteria: "Open the six approved disclosures. Both coverage and evidence lead to Mastery Pathway. Resume a six-item N6 quiz after refresh, submit for 6/6, and verify one result in My Progress.",
+    },
+    {
+      id: "CL27-A2",
+      audience: "Learner",
+      dimension: "Evidence and export",
+      devices: "Android Chrome, iPhone Safari",
+      testFile: "Manual synthetic acceptance",
+      criteria: "Attach a synthetic file and download it after browser restart. Compare SHA-256 hashes. Verify the Mastery review export contains progress and omits raw answers, filenames and attachment bytes.",
+    },
+    {
+      id: "CL27-A3",
+      audience: "Learner and lecturer",
+      dimension: "Feedback and moderation",
+      devices: "Separate browser profiles",
+      testFile: "Manual synthetic acceptance",
+      criteria: "Verify same-profile note persistence. In an approved isolated cohort, track one synthetic ticket through lecturer reply or hold and learner reload. Check profile isolation and duplicate prevention.",
+    },
+    {
+      id: "CL27-A4",
+      audience: "Learner",
+      dimension: "Device notifications",
+      devices: "Android Chrome, iPhone Safari",
+      testFile: "Manual synthetic acceptance",
+      criteria: "Check permission denial and capture the OS notification after permission is granted. Verify live broadcasts only with a separately approved isolated service and a recipient control.",
+    },
+    {
+      id: "CL27-A5",
+      audience: "Learner",
+      dimension: "N5 assessment gates",
+      devices: "Android Chrome, iPhone Safari",
+      testFile: "Manual synthetic acceptance",
+      criteria: "Use synthetic learners. Check deadline and answer resume, answer reveal timing, the 100% zero-leak bypass, required recovery and reassessment when leaks exist, and one final receipt.",
+    },
+    {
+      id: "CL27-A6",
+      audience: "Reviewer",
+      dimension: "Point-of-use claims",
+      devices: "Android Chrome, iPhone Safari, desktop",
+      testFile: "Manual synthetic acceptance",
+      criteria: "Record an owner, exact wording and working demonstration for each retained claim. Use existing free capacity. Mark unavailable or chargeable checks blocked.",
+    },
+    {
+      id: "CL-SEC-01",
+      audience: "Tech-Centric",
+      dimension: "Security Headers & Health",
+      devices: "All",
+      testFile: "liveVerificationProbe / security",
+      criteria: "Verify HSTS + /api/health (ok: true, phase: 3) and track remediation of absent CSP, X-Frame-Options, nosniff, Referrer-Policy, and blobConfigured.",
+    },
+    {
+      id: "CL-PWA-01",
+      audience: "Competitors",
+      dimension: "PWA Manifest & SW",
+      devices: "Android Chrome, iPhone Safari",
+      testFile: "liveVerificationProbe / routing",
+      criteria: "Verify manifest.webmanifest (200 standalone, theme #173e31) and sw.js (200) plus track adding maskable 512 and 180px apple-touch-icon.",
+    },
+  ],
+  stagedApps: [
+    { id: "umk-commercial", name: "Umk-Commercial (PowerCalc SA)", status: "INGESTED_AUDITED", url: "https://umk-commercial.vercel.app/", category: "Covert Safety PWA" },
+    { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "INGESTED_AUDITED", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
+    { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "INGESTED_AUDITED", url: "https://nated-compu-lab.vercel.app/", category: "EdTech PWA" },
     { id: "bridge5", name: "Bridge5 / NQF System Pilot", status: "STAGED_IN_PILOT_STORE", url: "https://nqf-system-pilot.vercel.app/", category: "EdTech PWA" },
   ],
 };

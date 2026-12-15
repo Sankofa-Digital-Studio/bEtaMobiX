@@ -4,6 +4,7 @@ import http from "node:http";
 import {
   getAppById,
   listAppSummaries,
+  resolveAppAuditPayload,
   validateTargetUrl,
 } from "../appsRegistry.mjs";
 import { getLogicBlocksForApp } from "../evidenceEngine.mjs";
@@ -86,6 +87,13 @@ test("appsRegistry stages all 4 Sankofa PWAs and enforces URL allowlist", () => 
   assert.equal(validateTargetUrl("https://nqf-system-pilot.vercel.app/", "vercel-cloud").app?.id, "bridge5");
   assert.equal(validateTargetUrl("https://evil.example.com/", "vercel-cloud").ok, false);
   assert.equal(validateTargetUrl("http://127.0.0.1:4173/", "local-host").ok, true);
+
+  const computeLabAudit = resolveAppAuditPayload("sankofa-computelab");
+  assert.equal(computeLabAudit?.auditState, "AUDITED");
+  assert.equal(computeLabAudit?.summaryKpis?.length, 6);
+  assert.equal(computeLabAudit?.personas?.length, 4);
+  assert.equal(computeLabAudit?.growthMatrix?.length, 5);
+  assert.equal(computeLabAudit?.uatMatrix?.length, 8);
 });
 
 test("reportGenerator renders Markdown, HTML, JUnit XML, and CSV with escaped comments", () => {
