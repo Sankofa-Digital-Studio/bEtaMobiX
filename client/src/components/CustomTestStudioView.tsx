@@ -13,6 +13,7 @@ export type { CustomTestRecord };
 interface Props {
   audit: AuditPayload;
   studioInfo?: StudioInfo | null;
+  isRunActive?: boolean;
   onOpenRunner: () => void;
   onCustomRunStarted: (run: TestRun) => void;
 }
@@ -79,6 +80,7 @@ function mergeCustomTests(
 export const CustomTestStudioView: React.FC<Props> = ({
   audit,
   studioInfo,
+  isRunActive = false,
   onOpenRunner,
   onCustomRunStarted,
 }) => {
@@ -356,11 +358,12 @@ export const CustomTestStudioView: React.FC<Props> = ({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    disabled={isRunActive}
                     onClick={() => handleRunCustomTest(t.id)}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5" />
-                    <span>Run Actionable Test</span>
+                    <span>{isRunActive ? "Run Active..." : "Run Actionable Test"}</span>
                   </button>
                   <button
                     type="button"

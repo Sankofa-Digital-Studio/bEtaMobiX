@@ -7,7 +7,9 @@
 
 `_bEtaMobiX` is a full-stack mobile, tablet, desktop, and PWA testing & executive audit studio built for **Sankofa Digital**. It combines multiperspective UX/security auditing, a 3-face stealth device emulator, a structured Custom Test Studio + Prompt Generator carousel, remote test execution, downloadable HTML/Markdown/JSON audit reports, and physical Android ADB + Apple iOS device bridging.
 
-> **Live Cloud Deployment:** [https://betamobix.vercel.app](https://betamobix.vercel.app)
+> **Live Cloud Deployment:** [bEtaMobiX Studio](https://b-eta-mobi-x.vercel.app/)
+
+Remote Android USB is pending authenticated relay and physical-device acceptance. See [release readiness](docs/REMOTE-WEBUSB-READINESS.md).
 
 ---
 

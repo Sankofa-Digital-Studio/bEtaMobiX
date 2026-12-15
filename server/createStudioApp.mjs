@@ -7,7 +7,12 @@ import {
   resolveDefaultTargetUrl,
   validateTargetUrl,
 } from "./appsRegistry.mjs";
-import { renderRunReportHtml, renderRunReportMarkdown } from "./reportGenerator.mjs";
+import {
+  renderRunReportCsv,
+  renderRunReportHtml,
+  renderRunReportJunitXml,
+  renderRunReportMarkdown,
+} from "./reportGenerator.mjs";
 import { compileCustomTest } from "./customTestEngine.mjs";
 
 const UMK_FACE_BOOTSTRAP_MAP = {
@@ -80,6 +85,11 @@ function buildUmkFaceBootstrapScript(resolvedFace) {
 </script>`;
 }
 
+function isPreviewResource(url) {
+  const pathname = url.pathname.toLowerCase();
+  return pathname.startsWith("/api/") || /(?:\.webmanifest|\/manifest\.json|\/(?:sw|service-worker)\.js)\/?$/.test(pathname);
+}
+
 export async function safeFetchAllowlisted(rawUrl, runtimeMode, options = {}, maxRedirects = 3) {
   let currentUrl = String(rawUrl || "");
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
@@ -115,7 +125,7 @@ function sanitizeFilenamePart(value) {
   return String(value || "report").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 64) || "report";
 }
 
-function sendRenderedReport(res, run, formatRaw) {
+function sendRenderedReport(res, run, formatRaw, evidenceRootDir = null) {
   const appId = run.appId || DEFAULT_APP_ID;
   const audit = resolveAppAuditPayload(appId);
   if (!audit) {
@@ -133,8 +143,18 @@ function sendRenderedReport(res, run, formatRaw) {
     res.setHeader("Content-Disposition", `attachment; filename="${safeId}-audit.md"`);
     return res.send(renderRunReportMarkdown(run, audit));
   }
+  if (format === "junit" || format === "xml") {
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeId}-junit.xml"`);
+    return res.send(renderRunReportJunitXml(run, audit));
+  }
+  if (format === "csv") {
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeId}-summary.csv"`);
+    return res.send(renderRunReportCsv(run, audit));
+  }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  return res.send(renderRunReportHtml(run, audit));
+  return res.send(renderRunReportHtml(run, audit, { evidenceRootDir }));
 }
 
 /**
@@ -297,9 +317,11 @@ export function createStudioApp(adapter) {
       suites = ["security", "a11y", "api", "routing", "qa"],
       deviceProfile = "android",
       targetMode = "emulated",
-      targetUrl,
+      targetUrl = null,
       deviceSerial = "",
       scenario = "Multi-Perspective Baseline Audit",
+      testMode = false,
+      interactivePause = false,
     } = req.body || {};
 
     const appProfile = getAppById(appId);
@@ -309,14 +331,17 @@ export function createStudioApp(adapter) {
 
     const allowedSuites = new Set(appProfile.suites);
     const validSuites = (Array.isArray(suites) ? suites : []).filter((s) => allowedSuites.has(s));
-    if (validSuites.length === 0) {
+    if (validSuites.length === 0 && !testMode) {
       return res.status(400).json({
         error: `Select at least one valid test suite for ${appProfile.name} (${appProfile.suites.join(", ")}).`,
       });
     }
 
     const resolvedTarget = targetUrl || resolveDefaultTargetUrl(appProfile, adapter.runtimeMode);
-    const urlCheck = validateTargetUrl(resolvedTarget, adapter.runtimeMode);
+    const urlCheck = validateTargetUrl(
+      resolvedTarget,
+      targetMode === "cloud-probe" ? "vercel-cloud" : adapter.runtimeMode
+    );
     if (!urlCheck.ok) {
       return res.status(urlCheck.status).json({ error: urlCheck.error });
     }
@@ -326,18 +351,27 @@ export function createStudioApp(adapter) {
       });
     }
 
+    if (isPreviewResource(urlCheck.url)) {
+      return res.status(422).json({ error: "Choose a web page to run checks. Manifest, service worker and API links are for inspection only." });
+    }
+
     const run = {
       id: `run-${Date.now()}`,
       appId: appProfile.id,
-      suites: validSuites,
-      deviceProfile,
+      suites: testMode
+        ? Array.from(new Set([...validSuites, "test-mode-evidence"]))
+        : validSuites,
+      testMode: Boolean(testMode),
+      interactivePause: Boolean(interactivePause),
+      paused: false,
+      deviceProfile: testMode ? "android+ios" : deviceProfile,
       targetMode:
         adapter.runtimeMode === "vercel-cloud" && targetMode === "emulated"
           ? "cloud-probe"
           : targetMode,
       targetUrl: urlCheck.url.toString(),
       deviceSerial,
-      scenario,
+      scenario: testMode ? `${scenario} [Test Mode Dual-Device Evidence]` : scenario,
       triggeredFrom:
         req.headers.origin ||
         (adapter.runtimeMode === "vercel-cloud" ? "Vercel Cloud Console" : req.ip),
@@ -346,10 +380,95 @@ export function createStudioApp(adapter) {
       finishedAt: null,
       results: [],
       logs: [],
+      comments: [],
+      evidenceGallery: [],
+      physicalSnapshots: null,
     };
 
     const result = await adapter.executeStandardRun(run, appProfile);
+    if (result.error) return res.status(result.statusCode).json({ error: result.error });
     return res.status(result.statusCode).json({ run: result.run });
+  });
+
+  app.post("/api/runs/:id/pause", async (req, res) => {
+    if (!adapter.controlRun) {
+      return res.status(501).json({ error: "Interactive pause requires local host runtime (`npm start`)." });
+    }
+    const result = await adapter.controlRun(req.params.id, "pause");
+    return res.status(result.ok ? 200 : 404).json(result);
+  });
+
+  app.post("/api/runs/:id/resume", async (req, res) => {
+    if (!adapter.controlRun) {
+      return res.status(501).json({ error: "Interactive resume requires local host runtime (`npm start`)." });
+    }
+    const result = await adapter.controlRun(req.params.id, "resume");
+    return res.status(result.ok ? 200 : 404).json(result);
+  });
+
+  app.post("/api/runs/:id/abort", async (req, res) => {
+    if (!adapter.controlRun) {
+      return res.status(501).json({ error: "Interactive abort requires local host runtime (`npm start`)." });
+    }
+    const result = await adapter.controlRun(req.params.id, "abort");
+    return res.status(result.ok ? 200 : 404).json(result);
+  });
+
+  app.post("/api/runs/:id/comments", (req, res) => {
+    const run = adapter.getRunById(req.params.id);
+    if (!run) {
+      return res.status(404).json({ error: "Run not found." });
+    }
+    const text = String(req.body?.text || "").trim();
+    if (!text) {
+      return res.status(400).json({ error: "Comment text is required." });
+    }
+    const comment = {
+      id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      author: String(req.body?.author || "QA Reviewer").trim() || "QA Reviewer",
+      actionType: String(req.body?.actionType || "comment").trim() || "comment",
+      step: String(req.body?.step || "Interactive Review").trim() || "Interactive Review",
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    if (!Array.isArray(run.comments)) run.comments = [];
+    run.comments.push(comment);
+    if (adapter.onRunUpdated) {
+      adapter.onRunUpdated(run, comment);
+    }
+    return res.status(201).json({ comment, run });
+  });
+
+  app.post("/api/cypress/interactive", async (req, res) => {
+    if (!adapter.launchInteractiveCypress) {
+      return res.status(501).json({
+        ok: false,
+        error: "Interactive Cypress runner requires local host runtime (`npm start`).",
+      });
+    }
+    const { appId = DEFAULT_APP_ID, targetUrl } = req.body || {};
+    const appProfile = getAppById(appId);
+    if (!appProfile) {
+      return res.status(404).json({ ok: false, error: `Unknown appId "${appId}".` });
+    }
+    const resolvedTarget = targetUrl || resolveDefaultTargetUrl(appProfile, adapter.runtimeMode);
+    const urlCheck = validateTargetUrl(resolvedTarget, adapter.runtimeMode);
+    if (!urlCheck.ok) {
+      return res.status(urlCheck.status).json({ ok: false, error: urlCheck.error });
+    }
+    if (urlCheck.app && urlCheck.app.id !== appProfile.id) {
+      return res.status(400).json({ ok: false, error: "Choose a page belonging to the selected app." });
+    }
+    if (isPreviewResource(urlCheck.url)) {
+      return res.status(422).json({ ok: false, error: "Choose a web page before opening Cypress." });
+    }
+    const result = await adapter.launchInteractiveCypress(appProfile, urlCheck.url.toString());
+    return res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.get("/api/reports/saved", (_req, res) => {
+    const reports = adapter.listSavedReports ? adapter.listSavedReports() : [];
+    res.json({ reports });
   });
 
   app.get("/api/runs/:id/report", (req, res) => {
@@ -359,7 +478,7 @@ export function createStudioApp(adapter) {
         error: "Run not found in cache; use POST /api/reports/render.",
       });
     }
-    return sendRenderedReport(res, run, req.query.format);
+    return sendRenderedReport(res, run, req.query.format, adapter.evidenceDir || null);
   });
 
   app.post("/api/reports/render", (req, res) => {
@@ -367,12 +486,66 @@ export function createStudioApp(adapter) {
     if (!run || typeof run !== "object" || !run.id) {
       return res.status(400).json({ error: "Provide a valid run object to render." });
     }
-    return sendRenderedReport(res, run, format);
+    return sendRenderedReport(res, run, format, adapter.evidenceDir || null);
+  });
+
+  app.get("/api/evidence/:runId/:fileName", (req, res) => {
+    if (!adapter.resolveEvidenceFile) {
+      return res.status(404).json({ error: "Evidence storage is only available on local host runtime." });
+    }
+    const filePath = adapter.resolveEvidenceFile(req.params.runId, req.params.fileName);
+    if (!filePath) {
+      return res.status(404).json({ error: "Evidence image not found." });
+    }
+    res.setHeader("Content-Type", "image/png");
+    return res.sendFile(filePath);
   });
 
   app.get("/api/devices/scan", async (_req, res) => {
     const status = await adapter.scanDevices();
     res.json(status);
+  });
+
+  app.get("/api/remote-devices", (_req, res) => {
+    const devices = adapter.listRemoteDevices ? adapter.listRemoteDevices() : [];
+    res.json({ devices });
+  });
+
+  app.post("/api/remote-devices/:id/command", async (req, res) => {
+    if (!adapter.dispatchRemoteDeviceCommand) {
+      return res.status(501).json({
+        ok: false,
+        error: "Remote Browser-USB relay requires local host runtime (`npm start`).",
+      });
+    }
+    const action = String(req.params.id ? req.body?.action || "" : "").trim();
+    if (!["launch_url", "screencap"].includes(action)) {
+      return res.status(400).json({ ok: false, error: `Unsupported remote action "${action}".` });
+    }
+    if (action === "launch_url") {
+      const defaultUrl = listAppSummaries()[0]?.liveUrl || "https://umk-commercial.vercel.app/";
+      const check = validateTargetUrl(req.body?.url || defaultUrl, adapter.runtimeMode);
+      if (!check.ok) {
+        return res.status(check.status).json({ ok: false, error: check.error });
+      }
+      const result = await adapter.dispatchRemoteDeviceCommand(req.params.id, "launch_url", {
+        url: check.url.toString(),
+      });
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
+    const result = await adapter.dispatchRemoteDeviceCommand(req.params.id, "screencap", {});
+    return res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post("/api/devices/screenshot", async (req, res) => {
+    if (!adapter.captureDualScreenshots) {
+      return res.status(501).json({
+        ok: false,
+        error: "Physical device screenshots require local host runtime (`npm start`).",
+      });
+    }
+    const result = await adapter.captureDualScreenshots(req.body || {});
+    return res.json(result);
   });
 
   app.post("/api/devices/adb/:action", async (req, res) => {

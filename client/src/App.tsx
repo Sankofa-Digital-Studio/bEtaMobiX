@@ -5,10 +5,17 @@ import {
   AppSummary,
   AuditPayload,
   DeviceScanPayload,
+  RemoteUsbDevice,
   StudioInfo,
   TargetContext,
   TestRun,
 } from "./types";
+import {
+  capturePngBase64OnWebUsbAdb,
+  connectBrowserWebUsbAdb,
+  launchUrlOnWebUsbAdb,
+  WebUsbConnectedDevice,
+} from "./utils/webUsbAdb";
 import { ExecutiveAuditView } from "./components/ExecutiveAuditView";
 import { EmulatorWorkbenchView } from "./components/EmulatorWorkbenchView";
 import { TestRunnerView } from "./components/TestRunnerView";
@@ -16,8 +23,8 @@ import { DeviceLabView } from "./components/DeviceLabView";
 import { UatMatrixView } from "./components/UatMatrixView";
 import { CustomTestStudioView } from "./components/CustomTestStudioView";
 
-type TabId = "audit" | "emulator" | "custom" | "runner" | "devices" | "uat";
-const VALID_TABS = new Set<TabId>(["audit", "emulator", "custom", "runner", "devices", "uat"]);
+type TabId = "home" | "audit" | "emulator" | "custom" | "runner" | "devices" | "uat";
+const VALID_TABS = new Set<TabId>(["home", "audit", "emulator", "custom", "runner", "devices", "uat"]);
 
 const TabPanelSlot: React.FC<{ active: boolean; children: React.ReactNode }> = ({ active, children }) => {
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -46,13 +53,13 @@ function readInitialUrlParams(): { appId: string; view: TabId } {
   try {
     const params = new URLSearchParams(window.location.search);
     const rawApp = (params.get("app") || DEFAULT_APP_ID).trim().toLowerCase();
-    const rawView = (params.get("view") || "audit").trim().toLowerCase() as TabId;
+    const rawView = (params.get("view") || "home").trim().toLowerCase() as TabId;
     return {
       appId: rawApp || DEFAULT_APP_ID,
-      view: VALID_TABS.has(rawView) ? rawView : "audit",
+      view: VALID_TABS.has(rawView) ? rawView : "home",
     };
   } catch {
-    return { appId: DEFAULT_APP_ID, view: "audit" };
+    return { appId: DEFAULT_APP_ID, view: "home" };
   }
 }
 
@@ -92,13 +99,21 @@ function loadRunsByApp(): Record<string, TestRun[]> {
 
 function mergeAppRuns(serverRuns: TestRun[], localRuns: TestRun[], appId: string): TestRun[] {
   const seen = new Set<string>();
+  const serverIds = new Set(serverRuns.map((r) => r?.id).filter(Boolean));
   const merged: TestRun[] = [];
   for (const r of [...serverRuns, ...localRuns]) {
     if (!r || !r.id || seen.has(r.id)) continue;
     const resolvedApp = (r.appId || DEFAULT_APP_ID).toLowerCase();
     if (resolvedApp !== appId.toLowerCase()) continue;
     seen.add(r.id);
-    merged.push({ ...r, appId: resolvedApp });
+    const isOrphanedActive =
+      !serverIds.has(r.id) &&
+      (r.status === "RUNNING" || r.status === "QUEUED" || r.status === "PAUSED");
+    merged.push({
+      ...r,
+      appId: resolvedApp,
+      ...(isOrphanedActive ? { status: "FAILED" as const, paused: false } : {}),
+    });
   }
   return merged.slice(0, 15);
 }
@@ -117,10 +132,23 @@ export default function App() {
   const [liveLogsByApp, setLiveLogsByApp] = useState<Record<string, string[]>>({});
   const [targetContextByApp, setTargetContextByApp] = useState<Record<string, TargetContext>>({});
   const [devices, setDevices] = useState<DeviceScanPayload | null>(null);
+  const [remoteDevices, setRemoteDevices] = useState<RemoteUsbDevice[]>([]);
+  const [localWebUsbInfo, setLocalWebUsbInfo] = useState<{
+    remoteDeviceId: string | null;
+    serial: string;
+    model: string;
+  } | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const localWebUsbRef = useRef<WebUsbConnectedDevice | null>(null);
 
   const runIdToAppRef = useRef<Record<string, string>>({});
   const activeAppIdRef = useRef(activeAppId);
   activeAppIdRef.current = activeAppId;
+  const isAnyRunActive = Object.values(runsByApp)
+    .flat()
+    .some((r) => r.status === "RUNNING" || r.status === "QUEUED" || r.status === "PAUSED");
+  const isAnyRunActiveRef = useRef(isAnyRunActive);
+  isAnyRunActiveRef.current = isAnyRunActive;
 
   const persistRunsByApp = useCallback((nextMap: Record<string, TestRun[]>) => {
     try {
@@ -146,6 +174,7 @@ export default function App() {
   }, []);
 
   const refreshDevices = useCallback(async () => {
+    if (isAnyRunActiveRef.current) return;
     try {
       const res = await fetch("/api/devices/scan");
       if (res.ok) setDevices(await res.json());
@@ -196,17 +225,79 @@ export default function App() {
         if (info?.runtimeMode !== "vercel-cloud") {
           const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
           ws = new WebSocket(`${proto}//${window.location.host}/ws`);
-          ws.onmessage = (event) => {
+          wsRef.current = ws;
+          ws.onmessage = async (event) => {
             try {
               const msg = JSON.parse(event.data);
-              if (msg.type === "run_log") {
+              if (msg.type === "remote_devices_updated" && Array.isArray(msg.devices)) {
+                setRemoteDevices(msg.devices);
+              } else if (msg.type === "remote_device_registered" && msg.remoteDeviceId) {
+                setLocalWebUsbInfo((prev) =>
+                  prev ? { ...prev, remoteDeviceId: msg.remoteDeviceId } : prev
+                );
+              } else if (msg.type === "remote_adb_command" && msg.commandId) {
+                const dev = localWebUsbRef.current;
+                if (!dev) {
+                  ws?.send(
+                    JSON.stringify({
+                      type: "remote_adb_result",
+                      commandId: msg.commandId,
+                      ok: false,
+                      error: "WebUSB device is no longer connected in this browser tab.",
+                    })
+                  );
+                  return;
+                }
+                try {
+                  if (msg.action === "launch_url" && msg.url) {
+                    const stdout = await launchUrlOnWebUsbAdb(dev.adb, msg.url);
+                    ws?.send(
+                      JSON.stringify({
+                        type: "remote_adb_result",
+                        commandId: msg.commandId,
+                        ok: true,
+                        stdout,
+                      })
+                    );
+                  } else if (msg.action === "screencap") {
+                    const snap = await capturePngBase64OnWebUsbAdb(dev.adb);
+                    ws?.send(
+                      JSON.stringify({
+                        type: "remote_adb_result",
+                        commandId: msg.commandId,
+                        ok: true,
+                        base64: snap.base64,
+                        bytes: snap.bytes,
+                      })
+                    );
+                  } else {
+                    ws?.send(
+                      JSON.stringify({
+                        type: "remote_adb_result",
+                        commandId: msg.commandId,
+                        ok: false,
+                        error: `Unsupported remote command: ${String(msg.action)}`,
+                      })
+                    );
+                  }
+                } catch (cmdErr) {
+                  ws?.send(
+                    JSON.stringify({
+                      type: "remote_adb_result",
+                      commandId: msg.commandId,
+                      ok: false,
+                      error: String(cmdErr instanceof Error ? cmdErr.message : cmdErr),
+                    })
+                  );
+                }
+              } else if (msg.type === "run_log") {
                 const targetApp =
                   msg.appId || runIdToAppRef.current[msg.runId] || activeAppIdRef.current;
                 setLiveLogsByApp((prev) => ({
                   ...prev,
                   [targetApp]: [...(prev[targetApp] || []).slice(-300), msg.line],
                 }));
-              } else if ((msg.type === "run_status" || msg.type === "run_complete") && msg.run) {
+              } else if ((msg.type === "run_status" || msg.type === "run_complete" || msg.type === "run_comment") && msg.run) {
                 const targetApp = (msg.run.appId || DEFAULT_APP_ID).toLowerCase();
                 runIdToAppRef.current[msg.run.id] = targetApp;
                 setRunsByApp((prev) => {
@@ -236,9 +327,52 @@ export default function App() {
 
     return () => {
       controller.abort();
+      if (wsRef.current === ws) wsRef.current = null;
       if (ws) ws.close();
     };
   }, [persistRunsByApp, refreshDevices, syncUrlParams]);
+
+  const handleConnectWebUsb = useCallback(async (ownerLabel: string) => {
+    const connected = await connectBrowserWebUsbAdb();
+    if (localWebUsbRef.current) {
+      await localWebUsbRef.current.close();
+    }
+    localWebUsbRef.current = connected;
+    setLocalWebUsbInfo({
+      remoteDeviceId: null,
+      serial: connected.serial,
+      model: connected.model,
+    });
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: "remote_device_register",
+          serial: connected.serial,
+          model: connected.model,
+          product: connected.product,
+          ownerLabel: ownerLabel.trim() || "Remote PC",
+        })
+      );
+    }
+    return connected;
+  }, []);
+
+  const handleDisconnectWebUsb = useCallback(async () => {
+    const currentId = localWebUsbInfo?.remoteDeviceId;
+    if (currentId && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: "remote_device_unregister",
+          remoteDeviceId: currentId,
+        })
+      );
+    }
+    if (localWebUsbRef.current) {
+      await localWebUsbRef.current.close();
+      localWebUsbRef.current = null;
+    }
+    setLocalWebUsbInfo(null);
+  }, [localWebUsbInfo?.remoteDeviceId]);
 
   // Fetch selected app audit & per-app runs cleanly with AbortController
   useEffect(() => {
@@ -393,8 +527,12 @@ export default function App() {
   const activeRuns = runsByApp[activeAppId] || [];
   const activeLogs = liveLogsByApp[activeAppId] || [];
   const activeTargetContext = targetContextByApp[activeAppId] || null;
-  const hasRunningTest = activeRuns.some((r) => r.status === "RUNNING");
+  const hasRunningTest = activeRuns.some(
+    (r) => r.status === "RUNNING" || r.status === "QUEUED" || r.status === "PAUSED"
+  );
   const latestRun = activeRuns[0] || null;
+  const connectedAndroid = devices?.adb.devices.filter((d) => d.state === "device") || [];
+  const connectedIos = devices?.ios.devices || [];
 
   const tabs: {
     id: TabId;
@@ -402,17 +540,17 @@ export default function App() {
     group: "Inspect" | "Operate";
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: "audit", label: "Executive Audit & Critic Loop", group: "Inspect", icon: Activity },
+    { id: "audit", label: "App review", group: "Inspect", icon: Activity },
     {
       id: "emulator",
-      label: audit.capabilities?.multiFaceDisguise ? "Device Emulator & Faces" : "Device Emulator",
+      label: "Preview app",
       group: "Inspect",
       icon: Smartphone,
     },
-    { id: "uat", label: "UAT Criteria Matrix", group: "Inspect", icon: ClipboardCheck },
-    { id: "custom", label: "Custom Test Studio", group: "Operate", icon: Sparkles },
-    { id: "runner", label: "Automated Test Runner", group: "Operate", icon: Play },
-    { id: "devices", label: "USB / IP ADB & iOS Lab", group: "Operate", icon: Usb },
+    { id: "uat", label: "Acceptance checklist", group: "Inspect", icon: ClipboardCheck },
+    { id: "custom", label: "Create a custom check", group: "Operate", icon: Sparkles },
+    { id: "runner", label: "Run checks", group: "Operate", icon: Play },
+    { id: "devices", label: "Connect a phone", group: "Operate", icon: Usb },
   ];
 
   const renderWorkspaceNav = (compact = false) => (
@@ -457,34 +595,34 @@ export default function App() {
       <header className="border-b border-slate-800 bg-slate-900/85 backdrop-blur sticky top-0 z-30">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap min-w-0">
-            <button
+            {tab !== "home" && <button
               type="button"
               onClick={openNavDrawer}
               aria-label="Open Workspace Navigation"
               className="lg:hidden min-w-[40px] min-h-[40px] p-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-500 cursor-pointer flex items-center justify-center"
             >
               <Menu className="w-4 h-4" />
-            </button>
+            </button>}
             <div className="w-8 h-8 rounded-xl bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">
               βX
             </div>
             <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <h1 className="text-sm font-black text-white tracking-tight">
-                _bEtaMobiX <span className="hidden sm:inline text-cyan-400 font-normal">· QA Studio</span>
-              </h1>
+              <button type="button" onClick={() => handleSelectTab("home")} className="min-h-11 text-sm font-bold text-white hover:text-cyan-300">
+                bEtaMobiX <span className="hidden sm:inline font-normal text-slate-400">QA Studio</span>
+              </button>
+              {tab !== "home" && <>
               <label htmlFor="active-pwa-select" className="sr-only">
-                Active PWA
+                App to test
               </label>
               <select
                 id="active-pwa-select"
-                aria-label="Active PWA"
                 value={activeAppId}
                 onChange={(e) => handleSelectApp(e.target.value)}
                 className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-400 max-w-[170px] sm:max-w-[260px] md:max-w-none truncate"
               >
                 {(apps.length > 0 ? apps : audit.stagedApps || []).map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name} ({a.auditState || a.status})
+                    {a.name}
                   </option>
                 ))}
               </select>
@@ -497,13 +635,29 @@ export default function App() {
               >
                 {activeApp?.auditState || audit.auditState}
               </span>
+              </>}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          {tab !== "home" && <div className="flex items-center gap-2 flex-wrap" aria-live="polite">
+            {connectedAndroid.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-mono font-bold">
+                <span className={`w-1.5 h-1.5 rounded-full bg-emerald-400 ${isAnyRunActive ? "animate-ping" : ""}`} />
+                <span>ADB: {connectedAndroid[0].model}</span>
+              </span>
+            )}
+            {connectedIos.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[10px] font-mono font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                <span>
+                  iOS: {connectedIos[0].model || "Apple Device"}
+                  {isAnyRunActive ? " · Active" : " · Connected"}
+                </span>
+              </span>
+            )}
             {hasRunningTest ? (
               <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[10px] font-mono font-bold animate-pulse">
-                Test Run Active
+                {latestRun?.status === "PAUSED" ? "Run Paused (Interactive)" : "Test Run Active"}
               </span>
             ) : latestRun ? (
               <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-mono">
@@ -519,7 +673,7 @@ export default function App() {
             >
               {studioInfo?.runtimeMode === "vercel-cloud" ? "Cloud Live Probe" : "Local Host + ADB"}
             </span>
-          </div>
+          </div>}
         </div>
 
         {loadError && (
@@ -582,7 +736,7 @@ export default function App() {
       </dialog>
 
       <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
-        <aside className="hidden lg:block w-60 shrink-0">
+        {tab !== "home" && <aside className="hidden lg:block w-60 shrink-0">
           <nav aria-label="Studio Workspaces" className="sticky top-20 space-y-5">
             {renderWorkspaceNav(false)}
             <div className="px-2.5 pt-3 border-t border-slate-800/80 text-[11px] font-mono text-slate-400 space-y-1">
@@ -590,9 +744,60 @@ export default function App() {
               <div className="truncate">{studioInfo?.primaryShareUrl || window.location.origin}</div>
             </div>
           </nav>
-        </aside>
+        </aside>}
 
         <main className="flex-1 min-w-0">
+          {tab === "home" && (
+            <section aria-labelledby="studio-home-title" className="mx-auto max-w-2xl pt-8 sm:pt-16">
+              <h1 id="studio-home-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                Test an app
+              </h1>
+              <p className="mt-3 text-slate-300">Choose an app to get started. Open its preview, then continue to checks when you are ready.</p>
+
+              <div className="mt-8">
+                <label htmlFor="home-app-select" className="block text-sm font-medium">Choose an app</label>
+                <select
+                  id="home-app-select"
+                  value={activeAppId}
+                  onChange={(event) => handleSelectApp(event.target.value)}
+                  className="mt-2 min-h-12 w-full rounded-xl border border-slate-600 bg-slate-900 px-3 text-base text-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-400"
+                >
+                  {(apps.length > 0 ? apps : audit.stagedApps || []).map((app) => (
+                    <option key={app.id} value={app.id}>{app.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <button type="button" onClick={() => handleSelectTab("emulator")} className="min-h-12 rounded-xl bg-cyan-400 px-4 font-semibold text-slate-950 hover:bg-cyan-300">
+                  Open preview
+                </button>
+                <button type="button" onClick={() => handleSelectTab("runner")} className="min-h-12 rounded-xl border border-slate-600 px-4 font-semibold hover:bg-slate-800">
+                  Go straight to checks
+                </button>
+              </div>
+
+              <details className="mt-8 border-t border-slate-800">
+                <summary className="cursor-pointer py-4 text-sm font-medium text-slate-300">More tools</summary>
+                <div className="grid gap-2 pb-4 sm:grid-cols-2">
+                  {tabs.filter(({ id }) => id !== "runner" && id !== "emulator").map(({ id, label }) => (
+                    <button key={id} type="button" onClick={() => handleSelectTab(id)} className="min-h-11 rounded-lg px-3 text-left text-sm text-slate-200 hover:bg-slate-800">
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            </section>
+          )}
+
+          {(tab === "emulator" || tab === "runner") && (
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-300">
+              <button type="button" onClick={() => handleSelectTab("home")} className="min-h-11 text-cyan-300 underline underline-offset-4">
+                Choose another app
+              </button>
+              <p>{tab === "emulator" ? "Preview the selected app" : "Automated checks for the selected app"}</p>
+            </div>
+          )}
           <div key={audit.appId}>
             {visitedTabs.has("audit") && (
               <TabPanelSlot active={tab === "audit"}>
@@ -613,6 +818,7 @@ export default function App() {
                   activeApp={activeApp}
                   studioInfo={studioInfo}
                   devices={devices}
+                  isRunActive={isAnyRunActive}
                   targetContext={activeTargetContext}
                   onUpdateTargetContext={(ctx) =>
                     setTargetContextByApp((prev) => ({ ...prev, [audit.appId]: ctx }))
@@ -630,6 +836,7 @@ export default function App() {
                   key={`custom-${audit.appId}`}
                   audit={audit}
                   studioInfo={studioInfo}
+                  isRunActive={isAnyRunActive}
                   onOpenRunner={() => handleSelectTab("runner")}
                   onCustomRunStarted={(run) => {
                     recordStartedRun(run);
@@ -645,20 +852,40 @@ export default function App() {
                   audit={audit}
                   activeApp={activeApp}
                   studioInfo={studioInfo}
+                  devices={devices}
+                  remoteDevices={remoteDevices}
+                  isAnyRunActive={isAnyRunActive}
                   runs={activeRuns}
                   liveLogs={activeLogs}
                   targetContext={activeTargetContext}
                   onRunStarted={recordStartedRun}
+                  onRunUpdated={(updatedRun) => {
+                    const appKey = (updatedRun.appId || activeAppId).toLowerCase();
+                    setRunsByApp((prev) => {
+                      const nextList = (prev[appKey] || []).map((r) =>
+                        r.id === updatedRun.id ? updatedRun : r
+                      );
+                      const nextMap = { ...prev, [appKey]: nextList };
+                      persistRunsByApp(nextMap);
+                      return nextMap;
+                    });
+                  }}
                 />
               </TabPanelSlot>
             )}
             {visitedTabs.has("devices") && (
               <TabPanelSlot active={tab === "devices"}>
                 <DeviceLabView
+                  appId={activeAppId}
                   key={`devices-${audit.appId}`}
                   studioInfo={studioInfo}
                   devices={devices}
+                  remoteDevices={remoteDevices}
+                  localWebUsbInfo={localWebUsbInfo}
+                  isRunActive={isAnyRunActive}
                   onRefreshDevices={refreshDevices}
+                  onConnectWebUsb={handleConnectWebUsb}
+                  onDisconnectWebUsb={handleDisconnectWebUsb}
                 />
               </TabPanelSlot>
             )}

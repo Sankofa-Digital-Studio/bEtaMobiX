@@ -1,19 +1,46 @@
+import { RemoteUsbRelay } from "./RemoteUsbRelay";
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Usb, Wifi, Globe, RefreshCw, Smartphone, Apple, Terminal } from "lucide-react";
-import { DeviceScanPayload, StudioInfo } from "../types";
+import { Usb, Wifi, Globe, RefreshCw, Smartphone, Apple, Terminal, Camera, PlugZap, Send } from "lucide-react";
+import { DeviceScanPayload, PhysicalSnapshotResult, RemoteUsbDevice, StudioInfo } from "../types";
+import { isWebUsbSupported } from "../utils/webUsbAdb";
 
 interface Props {
+  appId: string;
   studioInfo: StudioInfo | null;
   devices: DeviceScanPayload | null;
+  remoteDevices?: RemoteUsbDevice[];
+  localWebUsbInfo?: { remoteDeviceId: string | null; serial: string; model: string } | null;
+  isRunActive?: boolean;
   onRefreshDevices: () => void;
+  onConnectWebUsb?: (ownerLabel: string) => Promise<unknown>;
+  onDisconnectWebUsb?: () => Promise<void>;
 }
 
-export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshDevices }) => {
+export const DeviceLabView: React.FC<Props> = ({
+  appId,
+  studioInfo,
+  devices,
+  remoteDevices = [],
+  localWebUsbInfo = null,
+  isRunActive = false,
+  onRefreshDevices,
+  onConnectWebUsb,
+  onDisconnectWebUsb,
+}) => {
   const [adbIp, setAdbIp] = useState("");
   const [adbPort, setAdbPort] = useState("5555");
+  const [ownerLabel, setOwnerLabel] = useState("Remote Tester PC");
+  const [webUsbBusy, setWebUsbBusy] = useState(false);
+  const [webUsbMsg, setWebUsbMsg] = useState<string | null>(null);
+  const [remoteSnapUrl, setRemoteSnapUrl] = useState<string | null>(null);
   const [bridgeMsg, setBridgeMsg] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
+  const [snapBusy, setSnapBusy] = useState(false);
+  const [dualSnap, setDualSnap] = useState<{
+    android?: PhysicalSnapshotResult;
+    ios?: PhysicalSnapshotResult;
+  } | null>(null);
 
   const isCloud = studioInfo?.runtimeMode === "vercel-cloud";
 
@@ -52,6 +79,62 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
     setBridgeMsg(json.ok ? `ADB reverse bridge active on tcp:${studioInfo?.port || 4170}` : json.stderr);
   };
 
+  const handleDualPhysicalSnapshot = async () => {
+    setSnapBusy(true);
+    try {
+      const res = await fetch("/api/devices/screenshot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      setDualSnap({ android: json.android, ios: json.ios });
+    } catch (err) {
+      setBridgeMsg(String(err));
+    } finally {
+      setSnapBusy(false);
+    }
+  };
+
+  const handleBrowserWebUsbConnect = async () => {
+    if (!onConnectWebUsb) return;
+    setWebUsbBusy(true);
+    setWebUsbMsg(null);
+    try {
+      await onConnectWebUsb(ownerLabel);
+      setWebUsbMsg("Connected via Browser WebUSB! Keep this tab open so the operator can fire tests remotely.");
+    } catch (err) {
+      setWebUsbMsg(String(err instanceof Error ? err.message : err));
+    } finally {
+      setWebUsbBusy(false);
+    }
+  };
+
+  const handleRemoteDeviceCommand = async (remoteId: string, action: "launch_url" | "screencap") => {
+    if (isRunActive) return;
+    setWebUsbMsg(`Sending ${action} to ${remoteId}...`);
+    try {
+      const res = await fetch(`/api/remote-devices/${encodeURIComponent(remoteId)}/command`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setWebUsbMsg(json.error || `Remote command failed (HTTP ${res.status})`);
+        return;
+      }
+      if (action === "screencap" && json.url) {
+        setRemoteSnapUrl(json.url);
+        setWebUsbMsg(`Captured remote screenshot (${json.bytes} bytes).`);
+      } else {
+        setWebUsbMsg(`Launched target app on remote device ${remoteId}.`);
+      }
+    } catch (err) {
+      setWebUsbMsg(String(err instanceof Error ? err.message : err));
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -69,11 +152,12 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
             </div>
             <button
               type="button"
+              disabled={isRunActive}
               onClick={onRefreshDevices}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Scan</span>
+              <span>{isRunActive ? "Locked (Run Active)" : "Scan"}</span>
             </button>
           </div>
 
@@ -95,8 +179,9 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
                   </div>
                   <button
                     type="button"
+                    disabled={isRunActive}
                     onClick={() => handleReverseBridge(d.serial)}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[11px] cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-slate-950 font-bold text-[11px] cursor-pointer"
                   >
                     adb reverse
                   </button>
@@ -112,9 +197,10 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
           </div>
 
           <form onSubmit={handleConnectIp} className="pt-2 border-t border-slate-800 space-y-2">
-            <label className="text-xs font-bold text-slate-300 block">Wireless ADB / Remote IP Connect</label>
+            <label htmlFor="adb-ip-input" className="text-xs font-bold text-slate-300 block">Wireless ADB / Remote IP Connect</label>
             <div className="flex flex-wrap gap-2">
               <input
+                id="adb-ip-input"
                 type="text"
                 placeholder="192.168.1.42"
                 value={adbIp}
@@ -122,6 +208,8 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
                 className="flex-1 min-w-[140px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"
               />
               <input
+                id="adb-port-input"
+                aria-label="ADB Port"
                 type="text"
                 value={adbPort}
                 onChange={(e) => setAdbPort(e.target.value)}
@@ -129,7 +217,8 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
               />
               <button
                 type="submit"
-                className="px-4 py-2 min-h-[38px] rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer"
+                disabled={isRunActive}
+                className="px-4 py-2 min-h-[38px] rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold text-xs cursor-pointer"
               >
                 Connect
               </button>
@@ -157,15 +246,44 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
             </p>
           </div>
 
-          <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-cyan-300">
-              <Wifi className="w-4 h-4" />
-              <span>Detected iOS USB / usbmuxd Targets ({devices?.ios.devices.length || 0})</span>
+          <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-sky-300">
+                <Wifi className="w-4 h-4" />
+                <span>Detected iOS USB / usbmuxd Targets ({devices?.ios.devices.length || 0})</span>
+              </div>
+              {devices?.ios.devices.length ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[10px] font-mono font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                  CONNECTED
+                </span>
+              ) : null}
             </div>
             {devices?.ios.devices.length ? (
               devices.ios.devices.map((d) => (
-                <div key={d.udid} className="text-xs font-mono text-slate-200">
-                  {d.model || "iOS Device"} · {d.udid} ({d.transport})
+                <div
+                  key={d.udid}
+                  className="rounded-xl bg-slate-900 border border-sky-500/40 p-3 flex items-center justify-between gap-2 flex-wrap text-xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Apple className="w-4 h-4 text-sky-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-bold text-white break-words">{d.model || "iOS Device"}</div>
+                      <div className="text-[11px] font-mono text-sky-300/80 break-all">
+                        {d.udid} · {d.transport} · {d.state}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={snapBusy || isCloud || isRunActive}
+                      onClick={handleDualPhysicalSnapshot}
+                      className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-[11px] cursor-pointer"
+                    >
+                      {snapBusy ? "Snapping..." : "Snap iOS Screen"}
+                    </button>
+                  </div>
                 </div>
               ))
             ) : (
@@ -176,6 +294,53 @@ export const DeviceLabView: React.FC<Props> = ({ studioInfo, devices, onRefreshD
           </div>
         </div>
       </div>
+
+      {/* Dual-Device Physical Screenshot Capture */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Camera className="w-5 h-5 text-cyan-400" />
+            <div>
+              <h2 className="text-base font-bold text-white">Dual-Device Physical Evidence Capture (Android + iPhone)</h2>
+              <p className="text-xs text-slate-400">
+                Snap simultaneous hardware screenshots from both USB-connected phones (`adb screencap` + `pymobiledevice3`).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={snapBusy || isCloud || isRunActive}
+            onClick={handleDualPhysicalSnapshot}
+            className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-2 cursor-pointer"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>{snapBusy ? "Capturing..." : "Snap Both Devices"}</span>
+          </button>
+        </div>
+
+        {dualSnap && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+              <div className="font-bold text-emerald-400">Physical Android (ADB)</div>
+              {dualSnap.android?.ok && dualSnap.android.url ? (
+                <img src={dualSnap.android.url} alt="Physical Android" className="w-full max-h-80 object-contain rounded border border-slate-800 bg-black" />
+              ) : (
+                <p className="text-slate-400 font-mono text-[11px]">{dualSnap.android?.error || "Not captured"}</p>
+              )}
+            </div>
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+              <div className="font-bold text-sky-400">Physical iPhone (USB)</div>
+              {dualSnap.ios?.ok && dualSnap.ios.url ? (
+                <img src={dualSnap.ios.url} alt="Physical iPhone" className="w-full max-h-80 object-contain rounded border border-slate-800 bg-black" />
+              ) : (
+                <p className="text-slate-400 font-mono text-[11px]">{dualSnap.ios?.error || "Not captured"}</p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <RemoteUsbRelay appId={appId} />
 
       {/* Global Remote URL Exposure */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">

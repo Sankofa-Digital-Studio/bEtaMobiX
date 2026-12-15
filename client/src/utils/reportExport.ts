@@ -1,8 +1,17 @@
 import { TestRun } from "../types";
 
+export type ReportFormat = "html" | "md" | "json" | "junit" | "csv";
+
+function extensionForFormat(format: ReportFormat): string {
+  if (format === "md") return "audit.md";
+  if (format === "junit") return "junit.xml";
+  if (format === "csv") return "summary.csv";
+  return "audit.json";
+}
+
 export async function exportRunReport(
   run: TestRun,
-  format: "html" | "md" | "json",
+  format: ReportFormat,
   isCloud: boolean
 ): Promise<void> {
   if (!isCloud) {
@@ -14,7 +23,7 @@ export async function exportRunReport(
     const res = await fetch(url);
     if (res.ok) {
       const blob = await res.blob();
-      triggerBlobDownload(blob, `${run.id}-audit.${format === "md" ? "md" : "json"}`);
+      triggerBlobDownload(blob, `${run.id}-${extensionForFormat(format)}`);
       return;
     }
     // Fall back to stateless POST /api/reports/render if local JSON cache rotated or run is localStorage-only
@@ -36,7 +45,7 @@ export async function exportRunReport(
     window.open(blobUrl, "_blank", "noopener,noreferrer");
     setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
   } else {
-    triggerBlobDownload(blob, `${run.id}-audit.${format === "md" ? "md" : "json"}`);
+    triggerBlobDownload(blob, `${run.id}-${extensionForFormat(format)}`);
   }
 }
 

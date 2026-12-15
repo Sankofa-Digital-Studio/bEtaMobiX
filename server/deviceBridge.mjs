@@ -27,6 +27,27 @@ export function findAdbBinary() {
   return resolveFirstExisting(candidates) || "adb";
 }
 
+function findPymobiledevice3Invoker() {
+  const appData = process.env.APPDATA || "";
+  const localAppData = process.env.LOCALAPPDATA || "";
+  const candidates = [
+    path.join(appData, "Python", "Python314", "Scripts", "pymobiledevice3.exe"),
+    path.join(appData, "Python", "Python313", "Scripts", "pymobiledevice3.exe"),
+    path.join(appData, "Python", "Python312", "Scripts", "pymobiledevice3.exe"),
+    path.join(localAppData, "Programs", "Python", "Python314", "Scripts", "pymobiledevice3.exe"),
+  ];
+  const exe = resolveFirstExisting(candidates);
+  if (exe) return { cmd: exe, prefixArgs: [] };
+  return { cmd: "python", prefixArgs: ["-m", "pymobiledevice3"] };
+}
+
+async function runPymobiledevice3(args, timeout = 15000) {
+  const direct = await safeExec("pymobiledevice3", args, timeout);
+  if (direct.ok) return direct;
+  const invoker = findPymobiledevice3Invoker();
+  return safeExec(invoker.cmd, [...invoker.prefixArgs, ...args], timeout);
+}
+
 async function safeExec(cmd, args, timeout = 6000) {
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, {
@@ -101,15 +122,18 @@ export async function scanConnectedDevices() {
       iosDevices.push({ udid, transport: "USB Cable (usbmuxd)", state: "connected" });
     }
   } else {
-    const pyCheck = await safeExec("pymobiledevice3", ["usbmux", "list"]);
+    const pyCheck = await runPymobiledevice3(["usbmux", "list"], 15000);
     if (pyCheck.ok) {
       iosTool = "pymobiledevice3";
       try {
         const parsed = JSON.parse(pyCheck.stdout || "[]");
         for (const dev of Array.isArray(parsed) ? parsed : []) {
+          const name = dev.DeviceName || dev.ProductType || "iPhone / iPad";
+          const ver = dev.ProductVersion ? ` · iOS ${dev.ProductVersion}` : "";
+          const modelTag = dev.ProductType ? ` (${dev.ProductType}${ver})` : "";
           iosDevices.push({
             udid: dev.UniqueDeviceID || dev.Identifier || "ios-device",
-            model: dev.ProductType || "iPhone / iPad",
+            model: `${name}${modelTag}`,
             transport: dev.ConnectionType || "USB / Wi-Fi",
             state: "connected",
           });
@@ -170,4 +194,83 @@ export async function launchUrlOnAdbDevice(serial, url) {
     ? ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", parsed.toString()]
     : ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", parsed.toString()];
   return safeExec(adbBin, args, 8000);
+}
+
+/**
+ * Capture a physical PNG screenshot from an attached Android device via ADB.
+ */
+export async function captureAndroidScreenshot(serial, outPath) {
+  const adbBin = findAdbBinary();
+  const args = serial ? ["-s", serial, "exec-out", "screencap", "-p"] : ["exec-out", "screencap", "-p"];
+  try {
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    const { stdout } = await execFileAsync(adbBin, args, {
+      timeout: 12000,
+      windowsHide: true,
+      encoding: "buffer",
+      maxBuffer: 25 * 1024 * 1024,
+    });
+    if (!stdout || stdout.length < 64) {
+      return { ok: false, error: "Empty screencap buffer from ADB." };
+    }
+    fs.writeFileSync(outPath, stdout);
+    return { ok: true, path: outPath, bytes: stdout.length, device: "android" };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err), device: "android" };
+  }
+}
+
+/**
+ * Capture a physical PNG screenshot from an attached iOS device via pymobiledevice3 or idevicescreenshot.
+ */
+export async function captureIosScreenshot(udid, outPath) {
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+
+  // Prefer pymobiledevice3 (works on Windows with Python + Apple/iTunes driver)
+  const pyArgs = udid
+    ? ["developer", "dvt", "screenshot", "--udid", udid, outPath]
+    : ["developer", "dvt", "screenshot", outPath];
+  const pyRes = await runPymobiledevice3(pyArgs, 15000);
+  if (pyRes.ok && fs.existsSync(outPath) && fs.statSync(outPath).size > 64) {
+    return { ok: true, path: outPath, bytes: fs.statSync(outPath).size, device: "ios", tool: "pymobiledevice3" };
+  }
+
+  // Fallback to libimobiledevice idevicescreenshot
+  const idevArgs = udid ? ["-u", udid, outPath] : [outPath];
+  const idevRes = await safeExec("idevicescreenshot", idevArgs, 12000);
+  if (idevRes.ok && fs.existsSync(outPath) && fs.statSync(outPath).size > 64) {
+    return { ok: true, path: outPath, bytes: fs.statSync(outPath).size, device: "ios", tool: "idevicescreenshot" };
+  }
+
+  return {
+    ok: false,
+    device: "ios",
+    error: pyRes.stderr || idevRes.stderr || "No iOS screenshot CLI (pymobiledevice3 / idevicescreenshot) available or Developer Mode/tunneld not active.",
+  };
+}
+
+/**
+ * Capture simultaneous physical screenshots from both Android and iOS if connected.
+ */
+export async function captureDualPhysicalScreenshots({ androidSerial, iosUdid, outDir, prefix = "snap" }) {
+  const scan = await scanConnectedDevices();
+  const resolvedAndroid =
+    androidSerial || scan.adb.devices.find((d) => d.state === "device")?.serial || null;
+  const resolvedIos = iosUdid || scan.ios.devices[0]?.udid || null;
+
+  const tasks = [];
+  if (resolvedAndroid) {
+    tasks.push(captureAndroidScreenshot(resolvedAndroid, path.join(outDir, `${prefix}-android.png`)));
+  } else {
+    tasks.push(Promise.resolve({ ok: false, device: "android", error: "No authorized Android device connected." }));
+  }
+
+  if (resolvedIos) {
+    tasks.push(captureIosScreenshot(resolvedIos, path.join(outDir, `${prefix}-ios.png`)));
+  } else {
+    tasks.push(Promise.resolve({ ok: false, device: "ios", error: "No physical iOS USB device connected." }));
+  }
+
+  const [android, ios] = await Promise.all(tasks);
+  return { android, ios, scan };
 }

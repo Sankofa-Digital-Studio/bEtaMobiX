@@ -7,6 +7,7 @@ interface Props {
   activeApp: AppSummary | null;
   studioInfo: StudioInfo | null;
   devices: DeviceScanPayload | null;
+  isRunActive?: boolean;
   targetContext: TargetContext | null;
   onUpdateTargetContext: (ctx: TargetContext) => void;
   onRunInRunner: (ctx: TargetContext) => void;
@@ -26,6 +27,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
   activeApp,
   studioInfo,
   devices,
+  isRunActive = false,
   targetContext,
   onUpdateTargetContext,
   onRunInRunner,
@@ -86,8 +88,11 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
   const fullTargetUrl = `${baseUrl.replace(/\/$/, "")}/${effectivePath}`;
 
   const useProxy = targetSource === "live" || isCloud;
+  const fragmentIndex = fullTargetUrl.indexOf("#");
+  const proxyTarget = fragmentIndex < 0 ? fullTargetUrl : fullTargetUrl.slice(0, fragmentIndex);
+  const routeFragment = fragmentIndex < 0 ? "" : fullTargetUrl.slice(fragmentIndex);
   const iframeSrc = useProxy
-    ? `/api/emulator/proxy?url=${encodeURIComponent(fullTargetUrl)}`
+    ? `/api/emulator/proxy?url=${encodeURIComponent(proxyTarget)}${routeFragment}`
     : fullTargetUrl;
 
   const dims = PRESETS[preset];
@@ -96,15 +101,17 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
   const fitScale = Math.min(1, Math.max(0.25, (stageWidth - 16) / frameW));
   const activeScale = scaleMode === "fit" ? fitScale : 1;
 
-  const buildContext = (overrides: Partial<TargetContext> = {}): TargetContext => ({
+  const buildPageContext = (overrides: Partial<TargetContext> = {}): TargetContext => ({
     appId: audit.appId,
     targetSource: targetSource === "local" && hasLocalPreview ? "local" : "live",
-    routePath: routeOverride || selectedRoutePath,
-    targetUrl: fullTargetUrl,
+    routePath: selectedRoutePath,
+    targetUrl: new URL(selectedRoutePath, baseUrl).href,
     deviceProfile: preset,
     scenario: scenarioName,
     ...overrides,
   });
+
+  const viewingResource = Boolean(routeOverride && !declaredRoutes.some(({ path }) => path === routeOverride));
 
   const handleLaunchOnAdb = async () => {
     setAdbLaunchMsg("Sending VIEW intent to connected Android device...");
@@ -130,14 +137,14 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
     <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-6">
       <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-5 self-start">
         <div>
-          <h2 className="text-base font-bold text-white">Device &amp; Scenario Workbench</h2>
+          <h2 className="text-base font-bold text-white">Preview app</h2>
           <p className="text-xs text-slate-400 mt-1">
-            Preview <span className="text-cyan-300 font-semibold">{audit.appName}</span> across Android, iOS, Tablet &amp; Desktop viewports inside an isolated proxy frame.
+            See how <span className="text-cyan-300 font-semibold">{audit.appName}</span> looks at different screen sizes. Continue to checks to carry over this page and screen size.
           </p>
         </div>
 
         <div className="space-y-2">
-          <span className="text-xs font-bold text-slate-300 block">Device Profile</span>
+          <span className="text-xs font-bold text-slate-300 block">Screen size</span>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(PRESETS) as PresetKey[]).map((key) => {
               const Icon = key === "desktop" ? Monitor : key === "tablet" ? Tablet : Smartphone;
@@ -147,7 +154,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
                   type="button"
                   onClick={() => {
                     setPreset(key);
-                    onUpdateTargetContext(buildContext({ deviceProfile: key }));
+                    onUpdateTargetContext(buildPageContext({ deviceProfile: key }));
                   }}
                   className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
                     preset === key
@@ -174,7 +181,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
         </div>
 
         <div className="space-y-2">
-          <span className="text-xs font-bold text-slate-300 block">Environment Target</span>
+          <span className="text-xs font-bold text-slate-300 block">Which version to preview</span>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -195,7 +202,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
                   : "bg-slate-950 text-slate-300 border-slate-800 cursor-pointer"
               }`}
             >
-              {!hasLocalPreview ? "Live Only" : "Hardened Build (:4174)"}
+              {!hasLocalPreview ? "Local copy unavailable" : "Local copy"}
             </button>
             <button
               type="button"
@@ -206,7 +213,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
                   : "bg-slate-950 text-slate-300 border-slate-800"
               }`}
             >
-              Live Vercel
+              Published site
             </button>
           </div>
         </div>
@@ -215,17 +222,16 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
           <label htmlFor="emulator-route-select" className="text-xs font-bold text-slate-300 block">
             {audit.capabilities?.multiFaceDisguise
               ? `Active Disguise Face (${declaredRoutes.length} Faces)`
-              : "Declared App Route"}
+              : "Page to preview"}
           </label>
           <select
             id="emulator-route-select"
-            aria-label="Declared App Route"
             value={selectedRoutePath}
             onChange={(e) => {
               const nextPath = e.target.value;
               setSelectedRoutePath(nextPath);
               setRouteOverride("");
-              onUpdateTargetContext(buildContext({ routePath: nextPath }));
+              onUpdateTargetContext(buildPageContext({ routePath: nextPath, targetUrl: new URL(nextPath, baseUrl).href }));
             }}
             className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
           >
@@ -261,7 +267,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
 
         <div className="space-y-1.5">
           <label htmlFor="emulator-scenario-label" className="text-xs font-bold text-slate-300 block">
-            Scenario Label (Logged in Report)
+            Run name
           </label>
           <input
             id="emulator-scenario-label"
@@ -273,23 +279,31 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
         </div>
 
         <div className="space-y-2 pt-2 border-t border-slate-800">
+          {viewingResource && (
+            <p className="text-sm text-slate-300">You’re viewing an app file or API response. Checks will use the page selected above.</p>
+          )}
           <button
             type="button"
-            onClick={() => onRunInRunner(buildContext())}
+            onClick={() => onRunInRunner(buildPageContext())}
             className="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
             <Play className="w-4 h-4" />
-            <span>Run Automated Suite for {preset.toUpperCase()}</span>
+            <span>{viewingResource ? "Run checks on the selected page" : "Continue to checks"}</span>
           </button>
 
           <button
             type="button"
+            disabled={isRunActive}
             onClick={handleLaunchOnAdb}
-            className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-800/60 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-emerald-300 border border-emerald-800/60 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
             <span>
-              {isCloud ? "Launch Scenario on ADB (Local Host Required)" : "Launch Scenario on USB/IP Android (ADB)"}
+              {isRunActive
+                ? "ADB Launch Locked (Run Active)"
+                : isCloud
+                ? "Launch Scenario on ADB (Local Host Required)"
+                : "Launch Scenario on USB/IP Android (ADB)"}
             </span>
           </button>
 
@@ -300,7 +314,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
             className="w-full py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800 font-semibold text-xs flex items-center justify-center gap-2"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Open Direct Origin Window</span>
+            <span>Open website in a new tab</span>
           </a>
 
           {adbLaunchMsg && <p className="text-[11px] text-cyan-300 font-mono">{adbLaunchMsg}</p>}
@@ -376,7 +390,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
             )}
             <iframe
               key={iframeSrc}
-              title={`_bEtaMobiX Device Emulator Preview — ${audit.appName}`}
+              title={`Preview of ${audit.appName}`}
               src={iframeSrc}
               sandbox={
                 useProxy

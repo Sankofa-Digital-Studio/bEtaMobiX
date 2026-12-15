@@ -2,9 +2,9 @@ name: _bEtaMobiX CI Build & Verification Gate
 
 on:
   push:
-    branches: ["main"]
+    branches: ["dev", "preview", "main"]
   pull_request:
-    branches: ["main"]
+    branches: ["dev", "preview", "main"]
 
 jobs:
   build-and-check:
@@ -30,6 +30,9 @@ jobs:
           node --check server/index.mjs
           node --check server/customTestEngine.mjs
           node --check server/reportGenerator.mjs
+
+      - name: Run server regression tests
+        run: npm test
 
       - name: Build production client bundle
         run: npm run build

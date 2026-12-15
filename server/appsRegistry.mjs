@@ -57,9 +57,9 @@ export const APPS_REGISTRY = [
     category: "Operations PWA",
     liveUrl: "https://senatla-ops-uat.vercel.app/",
     localPreviewUrl: null,
-    repoPath: null,
-    webPath: null,
-    branch: null,
+    repoPath: "C:\\Users\\thoso\\Sankofa_mvp\\senatla-ops-internal-automation-solution",
+    webPath: "C:\\Users\\thoso\\Sankofa_mvp\\senatla-ops-internal-automation-solution",
+    branch: "main",
     routes: [
       { id: "home", label: "Operations Home — /", path: "/" },
       { id: "landing", label: "Operations Landing — /landing", path: "/landing" },
@@ -68,7 +68,7 @@ export const APPS_REGISTRY = [
       { label: "Web Manifest", path: "/manifest.webmanifest" },
       { label: "Service Worker", path: "/sw.js" },
     ],
-    suites: ["security", "a11y", "api", "routing", "qa"],
+    suites: ["security", "a11y", "api", "routing", "qa", "e2e"],
     capabilities: {
       multiFaceDisguise: false,
       customCypressCompiler: false,
@@ -86,13 +86,80 @@ export const APPS_REGISTRY = [
     status: "STAGED_IN_PILOT_STORE",
     auditState: "STAGED",
     category: "EdTech PWA",
-    liveUrl: "https://nated-computelab.vercel.app/",
+    liveUrl: "https://nated-compu-lab.vercel.app/",
+    previewUrls: [
+      "https://nated-compu-lab-git-fix-cl-01-pilot-claims-sanfoka-digital.vercel.app/",
+      "https://sankofa-computelab-git-fix-cl-01-4261a1-ohhttooexcivs-projects.vercel.app/",
+    ],
     localPreviewUrl: null,
-    repoPath: null,
-    webPath: null,
-    branch: null,
-    routes: [{ id: "home", label: "ComputeLab Home — /", path: "/" }],
-    quickRoutes: [],
+    repoPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
+    webPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
+    branch: "main",
+    routes: [
+      { id: "overview", label: "Overview", path: "/#overview" },
+      { id: "learning", label: "Mastery Pathway", path: "/#learning" },
+      { id: "practice", label: "Practice Hub", path: "/#practice" },
+      { id: "progress", label: "My Progress", path: "/#progress" },
+      { id: "assignments", label: "Assignments", path: "/#assignments" },
+      { id: "feedback", label: "Feedback", path: "/#feedback" },
+      { id: "notices", label: "College Notices", path: "/#notices" },
+      { id: "n5-gate", label: "N5 Assessment Gate", path: "/#n5-gate" },
+    ],
+    quickRoutes: [
+      { label: "Web Manifest", path: "/manifest.webmanifest" },
+      { label: "Service Worker", path: "/sw.js" },
+      { label: "Health Check", path: "/api/health" },
+    ],
+    uatMatrix: [
+      {
+        id: "CL27-A1",
+        audience: "Learner",
+        dimension: "Disclosures and quiz",
+        devices: "Android Chrome, iPhone Safari",
+        testFile: "Manual synthetic acceptance",
+        criteria: "Open the six approved disclosures. Both coverage and evidence lead to Mastery Pathway. Resume a six-item N6 quiz after refresh, submit for 6/6, and verify one result in My Progress.",
+      },
+      {
+        id: "CL27-A2",
+        audience: "Learner",
+        dimension: "Evidence and export",
+        devices: "Android Chrome, iPhone Safari",
+        testFile: "Manual synthetic acceptance",
+        criteria: "Attach a synthetic file and download it after browser restart. Compare SHA-256 hashes. Verify the Mastery review export contains progress and omits raw answers, filenames and attachment bytes.",
+      },
+      {
+        id: "CL27-A3",
+        audience: "Learner and lecturer",
+        dimension: "Feedback and moderation",
+        devices: "Separate browser profiles",
+        testFile: "Manual synthetic acceptance",
+        criteria: "Verify same-profile note persistence. In an approved isolated cohort, track one synthetic ticket through lecturer reply or hold and learner reload. Check profile isolation and duplicate prevention.",
+      },
+      {
+        id: "CL27-A4",
+        audience: "Learner",
+        dimension: "Device notifications",
+        devices: "Android Chrome, iPhone Safari",
+        testFile: "Manual synthetic acceptance",
+        criteria: "Check permission denial and capture the OS notification after permission is granted. Verify live broadcasts only with a separately approved isolated service and a recipient control.",
+      },
+      {
+        id: "CL27-A5",
+        audience: "Learner",
+        dimension: "N5 assessment gates",
+        devices: "Android Chrome, iPhone Safari",
+        testFile: "Manual synthetic acceptance",
+        criteria: "Use synthetic learners. Check deadline and answer resume, answer reveal timing, the 100% zero-leak bypass, required recovery and reassessment when leaks exist, and one final receipt.",
+      },
+      {
+        id: "CL27-A6",
+        audience: "Reviewer",
+        dimension: "Point-of-use claims",
+        devices: "Android Chrome, iPhone Safari, desktop",
+        testFile: "Manual synthetic acceptance",
+        criteria: "Record an owner, exact wording and working demonstration for each retained claim. Use existing free capacity. Mark unavailable or chargeable checks blocked.",
+      },
+    ],
     suites: ["security", "a11y", "api", "routing", "qa"],
     capabilities: {
       multiFaceDisguise: false,
@@ -104,20 +171,24 @@ export const APPS_REGISTRY = [
     audit: null,
   },
   {
-    id: "sankofa-edulabs",
-    name: "Sankofa Digital Edu_Labs",
+    id: "bridge5",
+    name: "Bridge5 / NQF System Pilot",
     version: "staged",
     client: "Sankofa Digital",
     status: "STAGED_IN_PILOT_STORE",
     auditState: "STAGED",
     category: "EdTech PWA",
-    liveUrl: "https://sankofa-aplus-mastery.vercel.app/",
+    liveUrl: "https://nqf-system-pilot.vercel.app/",
     localPreviewUrl: null,
     repoPath: null,
     webPath: null,
-    branch: null,
-    routes: [{ id: "home", label: "A+ Mastery Home — /", path: "/" }],
-    quickRoutes: [],
+    branch: "main",
+    routes: [
+      { id: "home", label: "Bridge5 home", path: "/" },
+    ],
+    quickRoutes: [
+      { label: "API Health", path: "/api/health" },
+    ],
     suites: ["security", "a11y", "api", "routing", "qa"],
     capabilities: {
       multiFaceDisguise: false,
@@ -132,7 +203,9 @@ export const APPS_REGISTRY = [
 
 const APP_MAP = new Map(APPS_REGISTRY.map((app) => [app.id, app]));
 const HOST_APP_MAP = new Map(
-  APPS_REGISTRY.map((app) => [new URL(app.liveUrl).hostname.toLowerCase(), app])
+  APPS_REGISTRY.flatMap((app) =>
+    [app.liveUrl, ...(app.previewUrls ?? [])].map((url) => [new URL(url).hostname.toLowerCase(), app])
+  )
 );
 
 export function getAppById(appId) {
@@ -267,7 +340,7 @@ export function resolveAppAuditPayload(appId) {
     summaryKpis: [],
     personas: [],
     growthMatrix: [],
-    uatMatrix: [],
+    uatMatrix: app.uatMatrix ?? [],
     stagedApps,
   };
 }

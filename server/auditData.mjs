@@ -172,7 +172,7 @@ export const UMK_COMMERCIAL_AUDIT = {
     { id: "umk-commercial", name: "Umk-Commercial (PowerCalc SA)", status: "INGESTED_AUDITED", url: "https://umk-commercial.vercel.app/", category: "Covert Safety PWA" },
     { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "INGESTED_AUDITED", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
     { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "STAGED_IN_PILOT_STORE", url: "https://nated-computelab.vercel.app/", category: "EdTech PWA" },
-    { id: "sankofa-edulabs", name: "Sankofa Digital Edu_Labs", status: "STAGED_IN_PILOT_STORE", url: "https://sankofa-aplus-mastery.vercel.app/", category: "EdTech PWA" },
+    { id: "bridge5", name: "Bridge5 / NQF System Pilot", status: "STAGED_IN_PILOT_STORE", url: "https://nqf-system-pilot.vercel.app/", category: "EdTech PWA" },
   ],
 };
 
@@ -354,6 +354,6 @@ export const SENATLA_OPS_QA_AUDIT = {
     { id: "umk-commercial", name: "Umk-Commercial (PowerCalc SA)", status: "INGESTED_AUDITED", url: "https://umk-commercial.vercel.app/", category: "Covert Safety PWA" },
     { id: "senatla-ops-qa", name: "SenatlaOps QA", status: "INGESTED_AUDITED", url: "https://senatla-ops-uat.vercel.app/", category: "Operations PWA" },
     { id: "sankofa-computelab", name: "Sankofa ComputeLab", status: "STAGED_IN_PILOT_STORE", url: "https://nated-computelab.vercel.app/", category: "EdTech PWA" },
-    { id: "sankofa-edulabs", name: "Sankofa Digital Edu_Labs", status: "STAGED_IN_PILOT_STORE", url: "https://sankofa-aplus-mastery.vercel.app/", category: "EdTech PWA" },
+    { id: "bridge5", name: "Bridge5 / NQF System Pilot", status: "STAGED_IN_PILOT_STORE", url: "https://nqf-system-pilot.vercel.app/", category: "EdTech PWA" },
   ],
 };

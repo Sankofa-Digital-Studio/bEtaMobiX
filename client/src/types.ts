@@ -128,21 +128,67 @@ export interface SuiteResult {
   durationMs: number;
 }
 
+export interface EvidenceItem {
+  id: string;
+  blockId: string;
+  device: "android" | "ios" | string;
+  deviceLabel: string;
+  name: string;
+  component: string;
+  beforeDescription: string;
+  afterDescription: string;
+  beforeUrl: string | null;
+  afterUrl: string | null;
+  beforeHash: string | null;
+  afterHash: string | null;
+  verdict: "PASS" | "FAIL" | "FALSE_POSITIVE";
+  recommendation: string;
+}
+
+export interface PhysicalSnapshotResult {
+  ok: boolean;
+  url?: string;
+  bytes?: number;
+  tool?: string;
+  error?: string;
+}
+
+export interface PhysicalSnapshots {
+  capturedAt: string;
+  android: PhysicalSnapshotResult;
+  ios: PhysicalSnapshotResult;
+}
+
+export interface RunComment {
+  id: string;
+  author: string;
+  actionType: "comment" | "pause-note" | "a11y-flag" | "bug" | string;
+  step: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface TestRun {
   id: string;
   appId: string;
   suites: string[];
+  testMode?: boolean;
+  interactivePause?: boolean;
+  paused?: boolean;
   deviceProfile: string;
   targetMode: string;
   targetUrl: string;
   deviceSerial?: string;
   scenario: string;
   triggeredFrom?: string;
-  status: "RUNNING" | "PASSED" | "FAILED";
+  status: "QUEUED" | "RUNNING" | "PAUSED" | "PASSED" | "FAILED";
   startedAt: string;
   finishedAt: string | null;
   results: SuiteResult[];
   logs: string[];
+  comments?: RunComment[];
+  evidenceGallery?: EvidenceItem[];
+  physicalSnapshots?: PhysicalSnapshots | null;
 }
 
 export interface StudioInfo {
@@ -187,4 +233,15 @@ export interface DeviceScanPayload {
     }[];
     safariInspectorGuide: string;
   };
+}
+
+export interface RemoteUsbDevice {
+  id: string;
+  serial: string;
+  model: string;
+  product: string;
+  ownerLabel: string;
+  origin: string;
+  connectedAt: string;
+  transport: string;
 }

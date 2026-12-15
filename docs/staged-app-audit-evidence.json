@@ -1,0 +1,223 @@
+{
+  "date": "2026-12-12",
+  "method": "Fresh Edge browser contexts and read-only HTTP requests",
+  "apps": [
+    {
+      "name": "Sankofa ComputeLab",
+      "origin": "https://nated-compu-lab.vercel.app/",
+      "routes": [
+        {
+          "path": "/#overview",
+          "status": 200,
+          "ui": {
+            "title": "Overview · Sankofa ComputeLab",
+            "heading": [
+              "Computer Practice workspace",
+              "Find your starting point",
+              "Your learning journey",
+              "Explore learning tools"
+            ],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#overview",
+            "activePanel": "Overview"
+          },
+          "headers": [
+            "strict-transport-security"
+          ],
+          "pageErrors": []
+        },
+        {
+          "path": "/#learning",
+          "status": null,
+          "ui": {
+            "title": "Mastery Pathway · Sankofa ComputeLab",
+            "heading": [
+              "Mastery pathway",
+              "Theory, communication and evidence control"
+            ],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#learning",
+            "activePanel": "Mastery Pathway"
+          },
+          "headers": [],
+          "pageErrors": []
+        },
+        {
+          "path": "/#practice",
+          "status": null,
+          "ui": {
+            "title": "Practice Hub · Sankofa ComputeLab",
+            "heading": [
+              "Practice Hub",
+              "Ready to practise?",
+              "24 questions"
+            ],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#practice",
+            "activePanel": "Practice Hub"
+          },
+          "headers": [],
+          "pageErrors": []
+        },
+        {
+          "path": "/#progress",
+          "status": null,
+          "ui": {
+            "title": "My Progress · Sankofa ComputeLab",
+            "heading": [
+              "My Progress"
+            ],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#progress",
+            "activePanel": "My Progress"
+          },
+          "headers": [],
+          "pageErrors": []
+        },
+        {
+          "path": "/#assignments",
+          "status": null,
+          "ui": {
+            "title": "Assignments · Sankofa ComputeLab",
+            "heading": [
+              "Assignments",
+              "Check an MS Office file before submission",
+              "Spreadsheet formulas and evidence"
+            ],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#assignments",
+            "activePanel": "Assignments"
+          },
+          "headers": [],
+          "pageErrors": []
+        },
+        {
+          "path": "/#feedback",
+          "status": null,
+          "ui": {
+            "title": "Feedback · Sankofa ComputeLab",
+            "heading": [
+              "Help, Issues & Lecturer Feedback",
+              "Report an Issue / Request Lecturer Help",
+              "Quick course note or general feedback"
+            ],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#feedback",
+            "activePanel": "Feedback"
+          },
+          "headers": [],
+          "pageErrors": []
+        },
+        {
+          "path": "/#notices",
+          "status": null,
+          "ui": {
+            "title": "College Notices · Sankofa ComputeLab",
+            "heading": [
+              "College Notices"
+            ],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#notices",
+            "activePanel": "College Notices"
+          },
+          "headers": [],
+          "pageErrors": []
+        },
+        {
+          "path": "/#n5-gate",
+          "status": null,
+          "ui": {
+            "title": "N5 Gates 01–06 · Sankofa ComputeLab",
+            "heading": [],
+            "viewport": true,
+            "horizontalOverflow": false,
+            "fragment": "#n5-gate",
+            "activePanel": "N5 Gates 01–06"
+          },
+          "headers": [],
+          "pageErrors": []
+        }
+      ],
+      "resources": [
+        {
+          "path": "/manifest.webmanifest",
+          "status": 200,
+          "type": "application/manifest+json; charset=utf-8",
+          "summary": {
+            "name": "Sankofa ComputeLab",
+            "display": "standalone",
+            "icons": 2
+          }
+        },
+        {
+          "path": "/sw.js",
+          "status": 200,
+          "type": "application/javascript; charset=utf-8"
+        },
+        {
+          "path": "/api/health",
+          "status": 200,
+          "type": "application/json; charset=utf-8",
+          "summary": {
+            "status": null,
+            "ok": true
+          }
+        }
+      ],
+      "mobile": {
+        "path": "/#overview",
+        "status": null,
+        "ui": {
+          "title": "Overview · Sankofa ComputeLab",
+          "heading": [
+            "Computer Practice workspace",
+            "Find your starting point",
+            "Your learning journey",
+            "Explore learning tools"
+          ],
+          "viewport": true,
+          "horizontalOverflow": false,
+          "fragment": "#overview",
+          "activePanel": "Overview"
+        },
+        "headers": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "name": "Bridge5 / NQF System Pilot",
+      "origin": "https://nqf-system-pilot.vercel.app/",
+      "routes": [
+        {
+          "path": "/",
+          "error": "page.goto: Timeout 16000ms exceeded."
+        }
+      ],
+      "resources": [
+        {
+          "path": "/api/health",
+          "status": 404,
+          "type": "text/html; charset=utf-8"
+        },
+        {
+          "path": "/manifest.webmanifest",
+          "status": 404,
+          "type": "text/html; charset=utf-8"
+        },
+        {
+          "path": "/sw.js",
+          "status": 200,
+          "type": "application/javascript; charset=utf-8"
+        }
+      ],
+      "mobile": null
+    }
+  ]
+}

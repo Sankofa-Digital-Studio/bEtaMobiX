@@ -1,0 +1,25 @@
+{
+  "candidate": "f4b3225",
+  "environment": "Local isolated Vite build and fresh Edge Chromium Pixel 7 context",
+  "checks": {
+    "sixDisclosureLinks": {
+      "status": "pass",
+      "linksVerified": 6,
+      "distinctDestinations": 5
+    },
+    "n6QuizResumeScoreAndUniqueHistory": {
+      "status": "pass",
+      "score": "6/6",
+      "uniqueScoreRows": 6,
+      "answerRationalesHiddenBeforeSubmission": true,
+      "answerResumedAfterReload": true
+    },
+    "masteryEvidenceAndExportPrivacy": {
+      "status": "pass",
+      "proofCount": 1,
+      "bytes": 26,
+      "sha256": "8a2c0044b190a7f847da6c673fd90973419ec0197450e6f76dac7d1024d10a58",
+      "rawEvidenceAbsentFromExport": true
+    }
+  }
+}
