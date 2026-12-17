@@ -21,7 +21,9 @@ export function isWebUsbSupported(): boolean {
  * authenticates ADB directly in the browser (zero local ADB binary required),
  * and returns a live Adb session.
  */
-export async function connectBrowserWebUsbAdb(): Promise<WebUsbConnectedDevice> {
+export async function connectBrowserWebUsbAdb(
+  onProgress: (message: string) => void = () => {}
+): Promise<WebUsbConnectedDevice> {
   const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
   if (!manager) {
     throw new Error(
@@ -29,38 +31,56 @@ export async function connectBrowserWebUsbAdb(): Promise<WebUsbConnectedDevice> 
     );
   }
 
-  const device = await manager.requestDevice();
+  onProgress("Choose your Android device in the browser’s USB picker.");
+  const device = await manager.requestDevice().catch(() => {
+    throw new Error("USB selection failed. No handset connection was opened.");
+  });
   if (!device) {
-    throw new Error("No USB Android device selected.");
+    throw new Error("USB selection cancelled. No handset connection was opened.");
   }
 
-  const connection = await device.connect();
+  onProgress("Android selected. Claiming its USB interface…");
+  const alreadyOpen = device.raw.opened;
+  const connection = await device.connect().catch(async (error: unknown) => {
+    if (!alreadyOpen && device.raw.opened) {
+      await device.raw.close().catch(() => {});
+    }
+    const message = typeof error === "object" && error !== null && "message" in error ? String(error.message) : "";
+    const inUse = /already.*us(?:e|ed)|busy|in use/i.test(message);
+    throw new Error(inUse
+      ? "USB interface is in use. Close ADB, phone-management software, or another browser tab that has claimed the handset."
+      : "USB interface could not be claimed. Android authorization and relay setup did not start.");
+  });
+
+  onProgress("USB claimed. Waiting for Android USB debugging approval…");
   const transport = await AdbDaemonTransport.authenticate({
     serial: device.serial,
     connection,
     credentialStore,
-  }).catch(async (error: unknown) => {
-    await Promise.allSettled([connection.readable.cancel(), connection.writable.abort()]);
-    throw error;
+  }).catch(async () => {
+    await Promise.allSettled([
+      Promise.resolve().then(() => connection.readable.cancel()),
+      Promise.resolve().then(() => connection.writable.abort()),
+    ]);
+    throw new Error("Android ADB authorization failed. Relay setup did not start.");
   });
 
+  onProgress("Android authorized. Reading handset information…");
   const adb = new Adb(transport);
   const [modelRaw, productRaw] = await Promise.all([
     adb.getProp("ro.product.model").catch(() => ""),
     adb.getProp("ro.product.name").catch(() => ""),
   ]);
 
+  let closing: Promise<void> | undefined;
   return {
     adb,
     serial: device.serial || adb.serial || "webusb-android",
     model: modelRaw.trim() || device.name || "Android Handset",
     product: productRaw.trim() || "android",
-    close: async () => {
-      try {
-        await adb.close();
-      } catch {
-        /* ignore close error */
-      }
+    close: () => {
+      closing ??= Promise.resolve().then(() => adb.close()).catch(() => {});
+      return closing;
     },
   };
 }
