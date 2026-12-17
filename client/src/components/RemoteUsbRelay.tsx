@@ -128,11 +128,17 @@ export function RemoteUsbRelay({ appId }: { appId: string }) {
   async function share() {
     if (!admission.trim()) throw Error("Enter the team-issued admission key.");
     // The chooser is called from the click handler before the first awaited network request.
-    const connected = await connectBrowserWebUsbAdb();
+    const connected = await connectBrowserWebUsbAdb((message) => {
+      if (alive.current) setMessage(message);
+    });
     try {
       if (!alive.current) { await connected.close(); return; }
       device.current = connected;
-      const created = await relay<{ id: string; owner: string; invite: string }>("create", { admission });
+      setMessage("Android authorized. Creating the relay pairing session…");
+      const created = await relay<{ id: string; owner: string; invite: string }>("create", { admission }).catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : "The relay did not respond.";
+        throw new Error("Android authorized, but the relay could not create a pairing session. " + reason);
+      });
       setAdmission("");
       const value: Session = { id: created.id, role: "owner", secret: created.owner, code: created.id + "." + created.invite };
       if (!alive.current) { void relay("revoke", value).catch(() => {}); await connected.close(); return; }
