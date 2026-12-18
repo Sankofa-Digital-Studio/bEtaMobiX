@@ -158,11 +158,27 @@ export default function App() {
     }
   }, []);
 
+  const readScore = () => new URLSearchParams(window.location.search).get("score");
+  const [score, setScore] = useState(readScore);
+  const openScore = (value: string | null) => {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set("score", value);
+    else url.searchParams.delete("score");
+    if (score) window.history.replaceState(window.history.state, "", url);
+    else window.history.pushState(window.history.state, "", url);
+    setScore(value);
+    window.scrollTo(0, 0);
+  };
+
   const syncUrlParams = useCallback((nextAppId: string, nextView: TabId, replace = false) => {
     try {
       const url = new URL(window.location.href);
       url.searchParams.set("app", nextAppId);
       url.searchParams.set("view", nextView);
+      if (!replace || nextView !== "audit") {
+        url.searchParams.delete("score");
+        setScore(null);
+      }
       if (replace) {
         window.history.replaceState({ appId: nextAppId, view: nextView }, "", url.toString());
       } else {
@@ -186,6 +202,7 @@ export default function App() {
   // Listen to browser Back / Forward navigation
   useEffect(() => {
     const onPopState = () => {
+      setScore(readScore());
       const { appId, view } = readInitialUrlParams();
       setActiveAppId(appId);
       setTab(view);
@@ -802,6 +819,7 @@ export default function App() {
             {visitedTabs.has("audit") && (
               <TabPanelSlot active={tab === "audit"}>
                 <ExecutiveAuditView
+                  score={score} onScore={openScore}
                   key={`audit-${audit.appId}`}
                   audit={audit}
                   studioInfo={studioInfo}
@@ -894,6 +912,13 @@ export default function App() {
                 <UatMatrixView key={`uat-${audit.appId}`} audit={audit} />
               </TabPanelSlot>
             )}
+          </div>
+          <div className="mt-8 flex justify-center">
+            <button type="button" className="min-h-12 rounded-full border border-slate-700 px-5 text-sm text-cyan-200 hover:bg-slate-800"
+              onClick={() => {
+                document.querySelector<HTMLElement>("header button")?.focus({ preventScroll: true });
+                window.scrollTo(0, 0);
+              }}>↑ Back to top</button>
           </div>
         </main>
       </div>
