@@ -88,6 +88,7 @@ export const APPS_REGISTRY = [
     category: "EdTech PWA",
     liveUrl: "https://nated-compu-lab.vercel.app/",
     previewUrls: [
+      "https://nated-compu-lab-git-preview-sanfoka-digital.vercel.app/",
       "https://nated-compu-lab-git-fix-cl-01-pilot-claims-sanfoka-digital.vercel.app/",
       "https://sankofa-computelab-git-fix-cl-01-4261a1-ohhttooexcivs-projects.vercel.app/",
     ],

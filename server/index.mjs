@@ -27,6 +27,7 @@ import {
 import {
   buildEvidenceCaptureCypressSpec,
   collectTestModeEvidence,
+  completeEvidence,
   getLogicBlocksForApp,
 } from "./evidenceEngine.mjs";
 import {
@@ -429,7 +430,9 @@ async function executeRun(run, appProfile) {
     if (suite === "test-mode-evidence") {
       const blocks = getLogicBlocksForApp(appProfile.id);
       if (blocks.length === 0) {
-        pushLog(`[bEtaMobiX] No Test Mode logic blocks registered yet for ${appProfile.id}; skipping screenshot gallery.`);
+        pushLog(`[bEtaMobiX] No Test Mode logic blocks registered yet for ${appProfile.id}; cannot verify screenshot gallery.`);
+        anyFailed = true;
+        run.results.push({ suite, status: "FAILED", passed: 0, failed: 1, durationMs: 0 });
         continue;
       }
 
@@ -519,16 +522,15 @@ async function executeRun(run, appProfile) {
         webPath,
         evidenceStoreDir: EVIDENCE_DIR,
         cypressPassed: res.exitCode === 0,
-        cypressOutput: res.output,
       });
       run.evidenceGallery = gallery;
 
       const passCount = gallery.filter((g) => g.verdict === "PASS").length;
       const failCount = gallery.filter((g) => g.verdict !== "PASS").length;
-      const passed = res.exitCode === 0 && failCount === 0;
+      const passed = res.exitCode === 0 && completeEvidence(gallery, blocks);
       if (!passed) anyFailed = true;
       run.results.push({
-        suite: "test-mode-evidence (android + ios)",
+        suite: "test-mode-evidence (simulated viewports)",
         status: passed ? "PASSED" : "FAILED",
         passed: passCount,
         failed: failCount,

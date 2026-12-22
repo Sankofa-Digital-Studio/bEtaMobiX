@@ -1,10 +1,11 @@
+import { PNG } from "pngjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 export const DEVICE_PROFILES_DUAL = [
-  { id: "android", label: "Android (360×800)", width: 360, height: 800 },
-  { id: "ios", label: "iPhone Safari (390×844)", width: 390, height: 844 },
+  { id: "android", label: "Android viewport (360×800)", width: 360, height: 800 },
+  { id: "ios", label: "iPhone viewport (390×844)", width: 390, height: 844 },
 ];
 
 /**
@@ -220,13 +221,48 @@ export const LOGIC_BLOCKS_BY_APP = {
       name: "Sankofa ComputeLab Home & Responsive Shell",
       component: "ComputeLabShell (/)",
       beforeDescription: "Initial ComputeLab Home load.",
-      afterDescription: "Verified zero horizontal overflow and interactive navigation.",
-      expectedChange: false,
-      recommendationOnPass: "ComputeLab shell renders within mobile viewport bounds.",
-      recommendationOnFail: "Check ComputeLab root layout for mobile overflow or missing assets.",
-      recommendationOnFalsePositive: "Verify ComputeLab interactive state.",
-      cypressSetup: [`cy.visit("/");`],
-      cypressAction: [`cy.get("body").should("be.visible");`],
+      afterDescription: "The six disclosures fit the page and course coverage opens Mastery pathway.",
+      expectedChange: true,
+      recommendationOnPass: "The workspace and learning page fit this viewport.",
+      recommendationOnFail: "Check the page width, disclosure links and course route.",
+      recommendationOnFalsePositive: "Verify the route actually changed.",
+      cypressSetup: [
+        'cy.visit("/");',
+        'cy.contains("Computer Practice workspace").should("be.visible");',
+      ],
+      cypressAction: [
+        'cy.get(".capability-disclosure summary").click();',
+        'cy.get(".capability-disclosure dt a").should("have.length", 6);',
+        'cy.document().should(doc => expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth));',
+        'cy.contains("a", "Course coverage").click();',
+        'cy.location("hash").should("equal", "#learning");',
+        'cy.contains("h1", "Mastery pathway").should("be.visible");',
+        'cy.document().should(doc => expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth));',
+      ],
+    },
+    {
+      id: "computelab-quiz-reload",
+      name: "Resume an unsubmitted quiz",
+      component: "Practice Hub (/#practice/quiz)",
+      beforeDescription: "A fresh quiz has no answer selected and no memo.",
+      afterDescription: "The selected answer survives reload without revealing the memo.",
+      expectedChange: true,
+      recommendationOnPass: "The first answer survives reload in this viewport.",
+      recommendationOnFail: "Check quiz routing, browser storage and memo visibility.",
+      recommendationOnFalsePositive: "Inspect the selected answer and scroll position.",
+      cypressSetup: [
+        'cy.visit("/#practice/quiz");',
+        'cy.contains("button", "Start timed quiz").click();',
+        'cy.get(".options input:checked").should("not.exist");',
+        'cy.get(".memo").should("not.exist");',
+        'cy.get(".options input").first().scrollIntoView();',
+      ],
+      cypressAction: [
+        'cy.get(".options input").first().check();',
+        'cy.reload();',
+        'cy.get(".options input").first().scrollIntoView().should("be.checked");',
+        'cy.get(".memo").should("not.exist");',
+      ],
     },
   ],
   "sankofa-edulabs": [
@@ -252,7 +288,7 @@ export function getLogicBlocksForApp(appId) {
 
 /**
  * Build a Cypress spec that captures `before` and `after` screenshots for every logic block
- * across both Android (360x800) and iOS (390x844) viewports, writing results to cypress/results/betamobix-evidence-<runId>.json.
+ * across two simulated viewports. Device profiles do not verify hardware or Safari.
  */
 export function buildEvidenceCaptureCypressSpec({ runId, appId, blocks }) {
   const safeRunId = String(runId).replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -287,41 +323,56 @@ ${testBlocks.join("\n\n")}
 `;
 }
 
-function sha256File(filePath) {
-  if (!filePath || !fs.existsSync(filePath)) return null;
-  const buf = fs.readFileSync(filePath);
-  return { hash: crypto.createHash("sha256").update(buf).digest("hex"), bytes: buf.length };
-}
-
-function findScreenshotRecursive(rootDir, targetFileName) {
-  if (!rootDir || !fs.existsSync(rootDir)) return null;
-  const stack = [rootDir];
-  while (stack.length > 0) {
+// Cypress may nest screenshots below the spec name. Only accept a unique
+// run directory. Never combine halves from separate specs or follow symlinks.
+function findRun(root, runId) {
+  if (!fs.existsSync(root) || !fs.lstatSync(root).isDirectory()) return null;
+  const stack = [root];
+  const matches = [];
+  while (stack.length) {
     const dir = stack.pop();
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(full);
-      } else if (entry.isFile() && entry.name === targetFileName) {
-        return full;
-      }
+      if (!entry.isDirectory()) continue;
+      const child = path.join(dir, entry.name);
+      if (entry.name === runId) matches.push(child);
+      else stack.push(child);
     }
   }
-  return null;
+  return matches.length === 1 ? matches[0] : null;
 }
 
-/**
- * Collect Cypress before/after screenshots into bEtaMobiX evidence store,
- * compute SHA-256 pixel/byte diffs to flag PASS / FAIL / FALSE_POSITIVE,
- * and return structured gallery items for the bEtaMobiX report.
- */
+function capture(dir, destination, name, device) {
+  if (!dir) return null;
+  const source = path.join(dir, name);
+  try {
+    const stat = fs.lstatSync(source);
+    if (!stat.isFile() || stat.size < 33 || stat.size > 8 * 1024 * 1024) return null;
+    const bytes = fs.readFileSync(source);
+    if (bytes.readUInt32BE(16) !== device.width || bytes.readUInt32BE(20) !== device.height) return null;
+    const png = PNG.sync.read(bytes, { checkCRC: true });
+    if (png.width !== device.width || png.height !== device.height) return null;
+    fs.writeFileSync(path.join(destination, name), bytes);
+    return {
+      hash: crypto.createHash("sha256").update(bytes).digest("hex"),
+      pixels: crypto.createHash("sha256").update(png.data).digest("hex"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function completeEvidence(gallery, blocks) {
+  if (!blocks.length || gallery.length !== blocks.length * DEVICE_PROFILES_DUAL.length) return false;
+  const passed = new Set(gallery.filter(item => item.verdict === "PASS").map(item => item.id));
+  return DEVICE_PROFILES_DUAL.every(device => blocks.every(block => passed.has(device.id + "-" + block.id)));
+}
+
 export function collectTestModeEvidence({
   runId,
   appId,
   webPath,
   evidenceStoreDir,
   cypressPassed,
-  cypressOutput,
 }) {
   const safeRunId = String(runId).replace(/[^a-zA-Z0-9_-]/g, "_");
   const blocks = getLogicBlocksForApp(appId);
@@ -329,37 +380,24 @@ export function collectTestModeEvidence({
   fs.mkdirSync(runEvidenceDir, { recursive: true });
 
   const screenshotsRoot = path.join(webPath, "cypress", "screenshots");
+  const source = findRun(screenshotsRoot, safeRunId);
   const gallery = [];
 
   for (const device of DEVICE_PROFILES_DUAL) {
     for (const block of blocks) {
       const baseName = `${device.id}__${block.id}`;
-      const beforeSrc = findScreenshotRecursive(screenshotsRoot, `${baseName}__before.png`);
-      const afterSrc = findScreenshotRecursive(screenshotsRoot, `${baseName}__after.png`);
-
-      const beforeDestName = `${baseName}__before.png`;
-      const afterDestName = `${baseName}__after.png`;
-      const beforeDest = path.join(runEvidenceDir, beforeDestName);
-      const afterDest = path.join(runEvidenceDir, afterDestName);
-
-      if (beforeSrc) fs.copyFileSync(beforeSrc, beforeDest);
-      if (afterSrc) fs.copyFileSync(afterSrc, afterDest);
-
-      const beforeMeta = sha256File(beforeSrc ? beforeDest : null);
-      const afterMeta = sha256File(afterSrc ? afterDest : null);
-
-      const blockFailedInLog =
-        !cypressPassed &&
-        typeof cypressOutput === "string" &&
-        cypressOutput.includes(block.id);
+      const beforeDestName = baseName + "__before.png";
+      const afterDestName = baseName + "__after.png";
+      const beforeMeta = capture(source, runEvidenceDir, beforeDestName, device);
+      const afterMeta = capture(source, runEvidenceDir, afterDestName, device);
 
       let verdict = "PASS";
       let recommendation = block.recommendationOnPass;
 
-      if (!beforeMeta || !afterMeta || blockFailedInLog) {
+      if (!beforeMeta || !afterMeta || cypressPassed !== true) {
         verdict = "FAIL";
         recommendation = block.recommendationOnFail;
-      } else if (block.expectedChange && beforeMeta.hash === afterMeta.hash) {
+      } else if (block.expectedChange && beforeMeta.pixels === afterMeta.pixels) {
         verdict = "FALSE_POSITIVE";
         recommendation = block.recommendationOnFalsePositive;
       }
