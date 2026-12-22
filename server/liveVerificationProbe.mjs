@@ -22,6 +22,13 @@ async function fetchTimed(url, timeoutMs = 15000) {
 
 export async function runCloudVerificationProbe(run, appProfile, customTest = null) {
   const logs = run.logs;
+  if (run.testMode || run.suites?.includes("test-mode-evidence")) {
+    logs.push("Screenshot evidence is unavailable in the cloud HTTP runner.");
+    run.results.push({suite:"test-mode-evidence",status:"FAILED",passed:0,failed:1,durationMs:0});
+    run.status = "FAILED";
+    run.finishedAt = new Date().toISOString();
+    return;
+  }
   const target = new URL(run.targetUrl);
   const forbiddenTokens = Array.isArray(appProfile.manifestForbiddenTokens)
     ? appProfile.manifestForbiddenTokens

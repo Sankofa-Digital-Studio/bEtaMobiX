@@ -89,3 +89,34 @@ test("empty, missing and duplicated checks hold the run", () => {
   assert.equal(completeEvidence(all.slice(1), blocks), false);
   assert.equal(completeEvidence([all[1], ...all.slice(1)], blocks), false);
 });
+
+test("Studio runs in an empty per-run project even with identical clocks and IDs", async t => {
+  const { runStudioEvidence } = await import("../studioEvidence.mjs");
+  const store = fs.mkdtempSync(path.join(os.tmpdir(),"studio-output-"));
+  t.after(()=>fs.rmSync(store,{recursive:true,force:true}));
+  const workspaces = new Set();
+  const run = () => runStudioEvidence({runId:"frozen", appId, blocks,
+    targetUrl:"https://sample.invalid/#practice", evidenceStoreDir:store,
+    execute:async (_node, args, cwd) => {
+      assert.match(args[0],/cypress[/\\]bin[/\\]cypress$/);
+      assert.ok(!workspaces.has(cwd));
+      workspaces.add(cwd);
+      assert.ok(fs.existsSync(path.join(cwd,"cypress/e2e/evidence.cy.js")));
+      assert.equal(fs.existsSync(path.join(cwd,"cypress/screenshots")),false);
+      return {exitCode:0};
+    },
+  });
+  for(const outcome of await Promise.all([run(),run()])) {
+    assert.ok(outcome.gallery.every(item=>item.verdict==="FAIL"));
+  }
+  assert.equal(workspaces.size,2);
+  for(const cwd of workspaces) assert.equal(fs.existsSync(cwd),false);
+});
+
+test("cloud HTTP probes cannot pass an unexecuted gallery", async () => {
+  const { runCloudVerificationProbe } = await import("../liveVerificationProbe.mjs");
+  const run = {logs:[],suites:["test-mode-evidence"],results:[]};
+  await runCloudVerificationProbe(run,{});
+  assert.equal(run.status,"FAILED");
+  assert.equal(run.results[0].failed,1);
+});

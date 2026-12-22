@@ -19,3 +19,19 @@ describe("ComputeLab mobile handoff", () => {
     });
   }
 });
+
+describe("Local Studio practice evidence", () => {
+  it("keeps screenshot checks separate from live checks and hardware", () => {
+    cy.intercept("GET","**/api/emulator/proxy?*", {body:"<h1>Simulated practice</h1>",headers:{"content-type":"text/html"}});
+    cy.visit("/?view=home");
+    cy.get("#home-app-select").select("sankofa-computelab");
+    cy.contains("button","Open preview").click();
+    cy.contains("button", "Continue to checks").click();
+    cy.contains("summary","Advanced check settings").click();
+    cy.contains("label","Test Mode · two simulated viewports").find("input").check();
+    cy.contains("Page to check").should("contain.text","git-fix-learner-recovery-1222");
+    cy.get("#runner-exec-mode").should("be.disabled").and("have.value","emulated");
+    cy.contains("label","Test Mode · two simulated viewports").find("input").uncheck();
+    cy.contains("Page to check").should("contain.text","nated-compu-lab.vercel.app");
+  });
+});
