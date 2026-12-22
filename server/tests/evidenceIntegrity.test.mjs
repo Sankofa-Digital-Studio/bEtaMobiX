@@ -63,7 +63,25 @@ test("missing, corrupt and wrong-size screenshots fail", t => {
   const { pair, collect } = fixture(t);
   for (const invalid of [null, Buffer.alloc(0), after.subarray(0, 80), image(255, 100)]) {
     pair("current", invalid);
-    assert.equal(collect(true)[0].verdict, "FAIL");
+    assert.equal(collect(true)[0].verdict, "FAIL", "invalid bytes: " + (invalid?.length ?? "missing"));
+  }
+});
+test("truncation, a missing end, damaged end CRC and trailing data invalidate a capture", t => {
+  const { pair, collect } = fixture(t);
+  const damaged = Buffer.from(after);
+  damaged[damaged.length - 1] ^= 1;
+  for (const [reason, candidate] of [
+    ["partial image", after.subarray(0, Math.floor(after.length / 2))],
+    ["missing IEND", after.subarray(0, -12)],
+    ["partial IEND", after.subarray(0, -1)],
+    ["bad end checksum", damaged],
+    ["trailing byte", Buffer.concat([after, Buffer.alloc(1)])],
+    ["truncated with end marker", Buffer.concat([after.subarray(0, 80), after.subarray(-12)])],
+  ]) {
+    pair("current", candidate);
+    const [result] = collect(true);
+    assert.equal(result.verdict, "FAIL", reason);
+    assert.equal(result.afterUrl, null, reason);
   }
 });
 test("compression changes cannot prove a visual transition", t => {

@@ -341,6 +341,26 @@ function findRun(root, runId) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+// Check framing before decoding. Some decoders will return pixels from a
+// truncated stream. A screenshot must end at the complete zero-length IEND.
+function completePng(bytes) {
+  if (!bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return false;
+  let hasData = false;
+  for (let pos = 8; pos + 12 <= bytes.length;) {
+    const length = bytes.readUInt32BE(pos);
+    const end = pos + 12 + length;
+    if (end > bytes.length) return false;
+    const type = bytes.toString("latin1", pos + 4, pos + 8);
+    if (pos === 8 && (type !== "IHDR" || length !== 13)) return false;
+    if (pos !== 8 && type === "IHDR") return false;
+    if (type === "IDAT" && length > 0) hasData = true;
+    if (type === "IEND") return length === 0 && end === bytes.length && hasData
+      && bytes.readUInt32BE(end - 4) === 0xae426082;
+    pos = end;
+  }
+  return false;
+}
+
 function capture(dir, destination, name, device) {
   if (!dir) return null;
   const source = path.join(dir, name);
@@ -348,9 +368,10 @@ function capture(dir, destination, name, device) {
     const stat = fs.lstatSync(source);
     if (!stat.isFile() || stat.size < 33 || stat.size > 8 * 1024 * 1024) return null;
     const bytes = fs.readFileSync(source);
+    if (!completePng(bytes)) return null;
     if (bytes.readUInt32BE(16) !== device.width || bytes.readUInt32BE(20) !== device.height) return null;
     const png = PNG.sync.read(bytes, { checkCRC: true });
-    if (png.width !== device.width || png.height !== device.height) return null;
+    if (png.width !== device.width || png.height !== device.height || png.data.length !== device.width * device.height * 4) return null;
     fs.writeFileSync(path.join(destination, name), bytes);
     return {
       hash: crypto.createHash("sha256").update(bytes).digest("hex"),
