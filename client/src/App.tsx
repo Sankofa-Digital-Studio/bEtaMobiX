@@ -1,3 +1,4 @@
+import { WirelessTest, taskFor, wirelessHref } from "./components/WirelessTest";
 import { BackToTop } from "./components/BackToTop";
 import { loadData, motion, usePending } from "./interaction";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -25,8 +26,8 @@ import { DeviceLabView } from "./components/DeviceLabView";
 import { UatMatrixView } from "./components/UatMatrixView";
 import { CustomTestStudioView } from "./components/CustomTestStudioView";
 
-type TabId = "home" | "audit" | "emulator" | "custom" | "runner" | "devices" | "uat";
-const VALID_TABS = new Set<TabId>(["home", "audit", "emulator", "custom", "runner", "devices", "uat"]);
+type TabId = "home" | "audit" | "emulator" | "custom" | "runner" | "devices" | "wireless" | "uat";
+const VALID_TABS = new Set<TabId>(["home", "audit", "emulator", "custom", "runner", "devices", "wireless", "uat"]);
 
 const TabPanelSlot: React.FC<{ active: boolean; children: React.ReactNode }> = ({ active, children }) => {
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -123,6 +124,7 @@ function mergeAppRuns(serverRuns: TestRun[], localRuns: TestRun[], appId: string
 export default function App() {
   const initialParams = readInitialUrlParams();
   const [activeAppId, setActiveAppId] = useState<string>(initialParams.appId);
+  const [locked, setLocked] = useState(false);
   const [tab, setTab] = useState<TabId>(initialParams.view);
   const [studioInfo, setStudioInfo] = useState<StudioInfo | null>(null);
   const [apps, setApps] = useState<AppSummary[]>([]);
@@ -479,6 +481,10 @@ export default function App() {
   };
 
   const handleSelectTab = (nextTab: TabId) => {
+    if (nextTab === "wireless" && wirelessHref(activeAppId).startsWith("https:")) {
+      window.location.assign(wirelessHref(activeAppId));
+      return;
+    }
     const applyTab = () => {
       setVisitedTabs((prev) => (prev.has(nextTab) ? prev : new Set([...prev, nextTab])));
       setTab(nextTab);
@@ -572,7 +578,8 @@ export default function App() {
     { id: "uat", label: "Acceptance checklist", group: "Inspect", icon: ClipboardCheck },
     { id: "custom", label: "Create a custom check", group: "Operate", icon: Sparkles },
     { id: "runner", label: "Run checks", group: "Operate", icon: Play },
-    { id: "devices", label: "Connect a phone", group: "Operate", icon: Usb },
+    { id: "wireless", label: "Wireless testing", group: "Operate", icon: Smartphone },
+    { id: "devices", label: "Device tools", group: "Operate", icon: Usb },
   ];
 
   const renderWorkspaceNav = (compact = false) => (
@@ -621,6 +628,7 @@ export default function App() {
             <span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-cyan-400 text-xs font-black text-slate-950">βX</span>
             <span>bEtaMobiX <span className="hidden sm:inline font-normal text-slate-400">QA Studio</span></span>
           </button>
+          {location.hostname === "b-eta-mobi-x-uat.vercel.app" && <span className="text-xs font-bold text-amber-300">UAT</span>}
           {tab !== "home" && <>
             <button type="button" onClick={openNavDrawer} aria-label="Open Workspace Navigation"
               className="order-2 grid shrink-0 size-11 place-items-center rounded-xl border border-slate-700 text-cyan-100 lg:hidden">
@@ -630,7 +638,7 @@ export default function App() {
               <label htmlFor="active-pwa-select" className="sr-only">
                 App to test
               </label>
-              <select disabled={loadingApp}
+              <select disabled={loadingApp || locked}
                 id="active-pwa-select"
                 value={activeAppId}
                 onChange={(e) => handleSelectApp(e.target.value)}
@@ -771,7 +779,7 @@ export default function App() {
 
               <div className="mt-8">
                 <label htmlFor="home-app-select" className="block text-sm font-medium">Choose an app</label>
-                <select disabled={loadingApp}
+                <select disabled={loadingApp || locked}
                   id="home-app-select"
                   value={activeAppId}
                   onChange={(event) => handleSelectApp(event.target.value)}
@@ -792,10 +800,17 @@ export default function App() {
                 </button>
               </div>
 
+              <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-3">
+                <h2 className="text-lg font-semibold">Test with someone on another device</h2>
+                <p className="text-sm text-slate-300">{taskFor(activeAppId).title}</p>
+                <p className="text-sm text-slate-300">Send one invitation from a phone or computer. The tester follows the steps and reports what happened. No cable or shared Wi-Fi needed.</p>
+                <button disabled={loadingApp} onClick={() => handleSelectTab("wireless")} className="w-full rounded-xl border border-cyan-500 px-3 font-semibold text-cyan-200">Start wireless testing</button>
+                <p className="text-xs text-slate-400">Opens in the protected UAT workspace. If someone invited you, open their invitation instead.</p>
+              </section>
               <details className="mt-8 border-t border-slate-800">
                 <summary className="cursor-pointer py-4 text-sm font-medium text-slate-300">More tools</summary>
                 <div className="grid gap-2 pb-4 sm:grid-cols-2">
-                  {tabs.filter(({ id }) => id !== "runner" && id !== "emulator").map(({ id, label }) => (
+                  {tabs.filter(({ id }) => id !== "runner" && id !== "emulator" && id !== "wireless").map(({ id, label }) => (
                     <button key={id} type="button" onClick={() => handleSelectTab(id)} className="min-h-11 rounded-lg px-3 text-left text-sm text-slate-200 hover:bg-slate-800">
                       {label}
                     </button>
@@ -818,6 +833,11 @@ export default function App() {
             ref={el => { if (el) el.inert = loadingApp || activeAppId !== audit.appId; }}
             aria-busy={loadingApp}
           >
+            {visitedTabs.has("wireless") && (
+              <TabPanelSlot active={tab === "wireless"}>
+                <WirelessTest audit={audit} lock={setLocked} home={() => handleSelectTab("home")} />
+              </TabPanelSlot>
+            )}
             {visitedTabs.has("audit") && (
               <TabPanelSlot active={tab === "audit"}>
                 <ExecutiveAuditView

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Guided wireless tests with app-specific instructions, private invitations and a protected UAT workspace.
+
 ### Changed
 - Studio now guides users to previews and results, shows request progress and limits repeated submissions. The mobile menu opens on the right and the floating return button fades after two seconds.
 - Added 15 Senatla acceptance criteria and supporting checks.

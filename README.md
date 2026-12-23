@@ -2,12 +2,22 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](LICENSE)
 [![CI Build](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml/badge.svg)](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/actions/workflows/ci.yml)
-[![Vercel Production](https://img.shields.io/badge/Vercel-Live%20Studio-000000?logo=vercel)](https://betamobix.vercel.app)
+[![Vercel Production](https://img.shields.io/badge/Vercel-Live%20Studio-000000?logo=vercel)](https://b-eta-mobi-x.vercel.app)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
 
 `_bEtaMobiX` is a full-stack mobile, tablet, desktop, and PWA testing & executive audit studio built for **Sankofa Digital**. It combines multiperspective UX/security auditing, a 3-face stealth device emulator, a structured Custom Test Studio + Prompt Generator carousel, remote test execution, downloadable HTML/Markdown/JSON audit reports, and physical Android ADB + Apple iOS device bridging.
 
 > **Live Cloud Deployment:** [bEtaMobiX Studio](https://b-eta-mobi-x.vercel.app/)
+
+## Wireless acceptance testing
+
+Start in [Studio](https://b-eta-mobi-x.vercel.app/). Choose an app and select **Start wireless testing**. Studio carries the app and task into [protected UAT](https://b-eta-mobi-x-uat.vercel.app/). The UAT domain follows the `sankofa/wireless-qa` branch. Production has no wireless session storage.
+
+- **Organiser** · Read the expected result, enter the private operator key and create one invitation per tester. Keep the tab open. After the tester joins, send the request.
+- **Tester** · Open the private invitation on a phone or computer. You may need UAT sign-in. Check the app and task before joining. Approve or decline, try the app in a new tab and return to report the outcome. You never need the operator key.
+- **Finish** · End the session on either device. Invitations are single-use, sessions last 30 minutes and requests expire after three minutes. A link tap records intent to open the app. A pass is the tester’s report.
+
+Keep invitations and operator keys out of public tickets. Use synthetic data. No screen sharing, device control or USB is required.
 
 Remote Android USB is pending authenticated relay and physical-device acceptance. See [release readiness](docs/REMOTE-WEBUSB-READINESS.md).
 

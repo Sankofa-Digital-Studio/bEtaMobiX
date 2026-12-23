@@ -36,12 +36,14 @@ test("wireless test needs admission, a single-use invitation and approval on eac
   const desk = { id, secret: operator };
   const request = { ...desk, appId: "sankofa-computelab", action: "launch" };
   await send("request", request, 403);
-  const invitation = { id, secret: invite };
+  const invitation = { id, secret: invite, appId: request.appId };
+  await send("pair", { ...invitation, appId: "bridge5" }, 409);
   const { owner } = await send("pair", invitation);
   const phone = { id, secret: owner };
   await send("pair", invitation, 403);
   await send("poll", invitation, 403);
   await send("request", { ...request, ...phone }, 403);
+  await send("request", { ...request, appId: "bridge5" }, 400);
   await send("request", { ...request, action: "capture" }, 400);
   await send("request", { ...request, url: "https://wrong.example" }, 400);
   await send("request", { ...request, appId: "unknown" }, 400);

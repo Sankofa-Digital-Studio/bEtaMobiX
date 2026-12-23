@@ -65,6 +65,7 @@ export function registerBrowserRelay(app, options = {}) {
   const settings = options.settings || process.env;
   const now = options.now || Date.now;
   const origin = settings.BETAMOBIX_BROWSER_ORIGIN ||
+    (settings.VERCEL_ENV === "preview" && settings.VERCEL_GIT_COMMIT_REF === "sankofa/wireless-qa" ? "https://b-eta-mobi-x-uat.vercel.app" : "") ||
     (settings.VERCEL_ENV === "preview" && settings.VERCEL_URL ? "https://" + settings.VERCEL_URL : "");
   const admission = settings.BETAMOBIX_BROWSER_ADMISSION;
   const local = !settings.VERCEL && settings.BETAMOBIX_BROWSER_MEMORY === "1";
@@ -85,11 +86,13 @@ export function registerBrowserRelay(app, options = {}) {
     try {
       if (operation === "create") {
         if (!equals(admission, body.admission)) return fail(403, "Admission denied.");
+        const appId = body.appId ?? "sankofa-computelab";
+        if (typeof appId !== "string" || getAppById(appId)?.id !== appId) return fail(400, "Choose an app in Studio.");
         const id = token(), operator = token(), invite = token();
-        const state = { operator: digest(operator), invite: digest(invite), owner: null,
+        const state = { appId, operator: digest(operator), invite: digest(invite), owner: null,
           expires: now() + lifetime * 1000, command: null };
         if (!await store.create(prefix + id, JSON.stringify(state))) return fail(429, "Session limit reached.");
-        const qr = await QRCode.toDataURL(origin + "/wireless.html#id=" + id + "&invite=" + invite, { width: 280 });
+        const qr = await QRCode.toDataURL(origin + "/?view=wireless&app=" + appId + "#id=" + id + "&invite=" + invite, { width: 280 });
         return res.status(201).json({ id, operator, invite, qr, seconds: lifetime });
       }
       if (!valid(id) || !valid(secret)) return fail(400, "Invalid session credentials.");
@@ -103,6 +106,7 @@ export function registerBrowserRelay(app, options = {}) {
       };
       const hash = digest(secret);
       if (operation === "pair") {
+        if (body.appId !== state.appId) return fail(409, "This invitation is for another app. Open the original link.");
         if (state.owner || !equals(hash, state.invite)) return fail(403, "Invitation unavailable.");
         const owner = token();
         state.owner = digest(owner);
@@ -119,6 +123,7 @@ export function registerBrowserRelay(app, options = {}) {
       if (operation === "request") {
         if (!operator || !state.owner) return fail(403, "A paired operator is required.");
         if (["pending", "running"].includes(command?.state)) return fail(409, "A test is already open.");
+        if (body.appId !== state.appId) return fail(400, "The test must match the invitation.");
         const target = typeof body.appId === "string" && getAppById(body.appId);
         if (body.action !== "launch" || !target?.liveUrl?.startsWith("https://") || body.url !== undefined)
           return fail(400, "Select a registered HTTPS app.");

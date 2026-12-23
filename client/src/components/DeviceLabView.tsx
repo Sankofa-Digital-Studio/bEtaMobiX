@@ -1,3 +1,4 @@
+import { wirelessHref } from "./WirelessTest";
 import { guarded, usePending, reveal } from "../interaction";
 import { RemoteUsbRelay } from "./RemoteUsbRelay";
 import React, { useEffect, useState } from "react";
@@ -143,8 +144,8 @@ export const DeviceLabView: React.FC<Props> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="rounded-2xl border border-cyan-700 bg-slate-900 p-5 space-y-3 lg:col-span-2">
           <h2 className="font-bold text-white">Wireless testing · Android and iPhone</h2>
-          <p className="text-sm text-slate-300">On the computer, create one invitation per phone. On the phone, approve or decline the request, try the app and send your result.</p>
-          <a href="/wireless.html" className="inline-flex rounded-xl bg-cyan-300 text-slate-950 px-4 py-3 font-bold">Start wireless testing</a>
+          <p className="text-sm text-slate-300">Invite someone to try the selected app from a phone or computer. They can decline, or approve the request and report what happened.</p>
+          <a href={wirelessHref(appId)} className="inline-flex rounded-xl bg-cyan-300 text-slate-950 px-4 py-3 font-bold">Start wireless testing</a>
         </section>
         {/* Android ADB USB & IP Bridge */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">

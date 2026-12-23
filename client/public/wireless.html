@@ -1,18 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
-<title>Wireless test | bEtaMobiX</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#06101e;color:#e2edf7;font:16px/1.5 system-ui}main{max-width:550px;margin:auto;padding:24px 18px}header{font-weight:bold;color:#5ee5ed;margin-bottom:30px}h1{font-size:26px;line-height:1.2}section{padding:18px;margin:18px 0;border:1px solid #294056;background:#101e30;border-radius:18px}button,a,input,select{font:inherit;display:block;padding:12px;border-radius:12px;width:100%;margin-top:10px;background:#172b42;border:1px solid #4b6682;color:white;text-align:center}button,a{font-weight:650;cursor:pointer}button:disabled{opacity:.55}a,.primary{background:#54dbe7;color:#051825;text-decoration:none}small{color:#afc6d9}#status{font-weight:650;color:#75e6c7}#error,#revoke{color:#ffb6bd}#target{overflow-wrap:anywhere}img{max-width:100%;display:block;margin:12px auto} [hidden]{display:none}
-</style>
-<main><header>bEtaMobiX · Wireless testing</header><h1 id="heading">Connect a phone</h1>
-<div id="status" role="status">Checking availability…</div><small id="clock"></small><div id="error" role="alert"></div>
-<section id="setup" hidden><label>Operator access key<input id="admission" type="password" autocomplete="off"></label><button class="primary" id="create">Create invitation</button><small id="hint">Use the private key saved on your Studio PC. Never enter it on a phone joining a test.</small><button hidden id="forget">Forget key</button></section>
-<section id="incoming" hidden><p>Join this test to receive a request to open an app. You decide whether to open it and what result to send.</p><button class="primary" id="join">Join test</button></section>
-<section id="sharing" hidden><p>Scan on one phone. Use a separate invitation for each phone.</p><img id="qr" hidden alt="Single-use invitation"><a id="invite">Phone invitation</a><button id="copy">Copy invitation</button></section>
-<section id="operator" hidden><label>App to test<select id="app"><option value="sankofa-computelab">ComputeLab</option><option value="bridge5">Bridge5</option><option value="senatla-ops-qa">SenatlaOps QA</option><option value="umk-commercial">PowerCalc SA</option></select></label><button id="request" class="primary">Send test request</button></section>
-<p id="target"></p>
-<section id="decision" hidden><p>Allow this app for this test?</p><button id="approve" class="primary">Approve</button><button id="decline">Decline</button></section>
-<section id="result" hidden><a id="launch" target="_blank" rel="noopener noreferrer">Open app in a new tab</a><p>Check that the app loads and try Continue learning in ComputeLab. Return here to report what happened.</p><button id="pass" disabled>App opened and worked</button><button id="fail">App failed or would not open</button></section>
-<button hidden id="resume">Check connection</button><button hidden id="revoke">End session</button>
-<p><small>Keep this tab open. Sessions last 30 minutes. The operator sees whether you tap the app link and the result you report. No screen recording or device control.</small></p>
-</main><script type="module" src="/wireless.js"></script></html>
+<html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<title>Opening Studio</title>
+<script>location.replace('/?view=wireless&app=sankofa-computelab'+location.hash)</script>
+<a href="/">Open Studio</a></html>
