@@ -1,3 +1,4 @@
+import { guarded, usePending, loadData, reveal } from "../interaction";
 import React, { useEffect, useState } from "react";
 import { Sparkles, Play, Trash2, Copy, Check, RotateCw, Code2 } from "lucide-react";
 import {
@@ -94,8 +95,10 @@ export const CustomTestStudioView: React.FC<Props> = ({
   const [draft, setDraft] = useState<WizardDraft | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedSpecId, setExpandedSpecId] = useState<string | null>(null);
+  const pending = usePending("custom", "checks");
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  useEffect(() => { if (errorMsg) reveal("custom-error"); }, [errorMsg]);
 
   const appTests = testsByApp[audit.appId] || [];
 
@@ -111,7 +114,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
     if (!canCompileCypress) return;
     const controller = new AbortController();
 
-    fetch(`/api/custom-tests?appId=${encodeURIComponent(audit.appId)}`, {
+    loadData("custom", `/api/custom-tests?appId=${encodeURIComponent(audit.appId)}`, {
       signal: controller.signal,
     })
       .then((r) => (r.ok ? r.json() : { tests: [] }))
@@ -168,7 +171,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
     setIsWizardOpen(true);
   };
 
-  const handleWizardComplete = async (payload: {
+  const handleWizardComplete = guarded("custom", async (payload: {
     title: string;
     userText: string;
     answers: WizardAnswers;
@@ -195,15 +198,18 @@ export const CustomTestStudioView: React.FC<Props> = ({
           persistTestsMap(nextMap);
           return nextMap;
         });
+        reveal("saved-checks");
         setTitle("");
         setUserText("");
       }
+    } catch (error) {
+      setErrorMsg(String(error));
     } finally {
       setBusyMsg(null);
     }
-  };
+  });
 
-  const handleRunCustomTest = async (id: string) => {
+  const handleRunCustomTest = guarded("custom", async (id: string) => {
     const customTest = appTests.find((t) => t.id === id);
     setErrorMsg(null);
     setBusyMsg(
@@ -223,20 +229,24 @@ export const CustomTestStudioView: React.FC<Props> = ({
         return;
       }
       if (json.run) onCustomRunStarted(json.run);
+    } catch (error) {
+      setErrorMsg(String(error));
     } finally {
       setBusyMsg(null);
     }
-  };
+  });
 
-  const handleDelete = async (id: string) => {
-    await fetch(`/api/custom-tests/${id}`, { method: "DELETE" }).catch(() => {});
+  const handleDelete = guarded("custom", async (id: string) => {
+    setErrorMsg(null);
+    const response = await fetch(`/api/custom-tests/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) { setErrorMsg("Could not delete this check. Please try again."); reveal("custom-error"); return; }
     setTestsByApp((prev) => {
       const filtered = (prev[audit.appId] || []).filter((t) => t.id !== id);
       const nextMap = { ...prev, [audit.appId]: filtered };
       persistTestsMap(nextMap);
       return nextMap;
     });
-  };
+  });
 
   const handleCopyPrompt = async (id: string, text: string) => {
     await navigator.clipboard.writeText(text).catch(() => {});
@@ -261,7 +271,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
           {draft && (
             <button
               type="button"
-              onClick={() => handleOpenCarousel(true)}
+              disabled={pending} onClick={() => handleOpenCarousel(true)}
               className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <RotateCw className="w-3.5 h-3.5" />
@@ -305,7 +315,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
               <button
                 key={preset}
                 type="button"
-                onClick={() => setUserText(preset)}
+                onClick={() => { setUserText(preset); reveal("custom-test-description"); }}
                 className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium cursor-pointer"
               >
                 + {preset.slice(0, 44)}…
@@ -315,7 +325,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
 
           <button
             type="button"
-            disabled={!userText.trim()}
+            disabled={pending || !userText.trim()}
             onClick={() => handleOpenCarousel(false)}
             className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center gap-2 cursor-pointer"
           >
@@ -325,11 +335,11 @@ export const CustomTestStudioView: React.FC<Props> = ({
         </div>
 
         {busyMsg && <p className="text-xs font-mono text-cyan-300">{busyMsg}</p>}
-        {errorMsg && <p className="text-xs font-mono text-rose-300">{errorMsg}</p>}
+        {errorMsg && <p id="custom-error" role="alert" className="text-xs font-mono text-rose-300">{errorMsg}</p>}
       </div>
 
       {/* Saved Custom Actionable Tests */}
-      <div className="space-y-4">
+      <div id="saved-checks" className="space-y-4">
         <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider">
           Generated Custom Tests &amp; Actionable Scope Prompts ({appTests.length})
         </h3>
@@ -358,7 +368,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    disabled={isRunActive}
+                    disabled={pending || isRunActive}
                     onClick={() => handleRunCustomTest(t.id)}
                     className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
                   >
@@ -375,7 +385,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setExpandedSpecId(expandedSpecId === t.id ? null : t.id)}
+                    onClick={() => { setExpandedSpecId(expandedSpecId === t.id ? null : t.id); reveal("spec-" + t.id); }}
                     className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Code2 className="w-3.5 h-3.5" />
@@ -383,7 +393,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(t.id)}
+                    disabled={pending} onClick={() => handleDelete(t.id)}
                     aria-label={`Delete ${t.title}`}
                     className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 cursor-pointer"
                   >
@@ -397,7 +407,7 @@ export const CustomTestStudioView: React.FC<Props> = ({
               </pre>
 
               {expandedSpecId === t.id && (
-                <pre className="rounded-xl bg-black border border-cyan-900/50 p-4 text-[11px] font-mono text-cyan-200 overflow-x-auto">
+                <pre id={"spec-" + t.id} className="rounded-xl bg-black border border-cyan-900/50 p-4 text-[11px] font-mono text-cyan-200 overflow-x-auto">
                   {t.cypressCode}
                 </pre>
               )}

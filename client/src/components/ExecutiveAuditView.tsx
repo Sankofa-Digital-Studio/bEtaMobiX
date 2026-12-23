@@ -1,3 +1,4 @@
+import { guarded, usePending } from "../interaction";
 import React, { useState } from "react";
 import { ArrowLeft, ChevronDown, Download } from "lucide-react";
 import { AuditPayload, StudioInfo, TestRun } from "../types";
@@ -41,16 +42,17 @@ const computeNotes: Record<string, string> = {
 };
 
 const panel = "rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6";
-const action = "flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-800 text-sm font-semibold text-cyan-200 hover:bg-slate-700";
+const action = "flex min-h-12 items-center justify-center gap-1 rounded-xl bg-slate-800 text-sm font-semibold text-cyan-200 hover:bg-slate-700";
 const phases = ["before", "after"] as const;
 
 export function ExecutiveAuditView({ audit, studioInfo, latestRun, onLaunchProbe, score, onScore }: Props) {
+  const preparing = usePending("report");
   const [error, setError] = useState("");
   const metrics = audit.summaryKpis;
   const count = metrics.length;
   const selected = phases.find(phase => phase === score);
   const totals = phases.map(phase => metrics.reduce((sum, item) => sum + item[phase], 0));
-  const download = async (format: "html" | "md") => {
+  const download = guarded("report", async (format: "html" | "md") => {
     if (!latestRun) return;
     setError("");
     try {
@@ -58,10 +60,10 @@ export function ExecutiveAuditView({ audit, studioInfo, latestRun, onLaunchProbe
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  };
+  });
 
   return (
-    <article className="space-y-6 text-sm leading-relaxed text-slate-300 [overflow-wrap:anywhere]">
+    <article className="space-y-6 text-sm [overflow-wrap:break-word] leading-relaxed text-slate-300">
       <section className={panel + " space-y-4"}>
         {selected && <button className="flex min-h-11 items-center gap-2 text-cyan-300" onClick={() => onScore(null)}>
           <ArrowLeft size={17}/> Back to app review
@@ -99,7 +101,7 @@ export function ExecutiveAuditView({ audit, studioInfo, latestRun, onLaunchProbe
           <p className="mb-3">Latest test report</p>
           <div className="mx-auto grid max-w-sm grid-cols-2 gap-4">
             {(["html", "md"] as const).map(format => <button key={format} className={action}
-              onClick={() => download(format)}><Download size={15}/>{format === "html" ? "HTML" : "Markdown"}</button>)}
+              disabled={preparing} onClick={() => download(format)}><Download className="hidden min-[375px]:block" size={15}/>{format === "html" ? "HTML" : "Markdown"}</button>)}
           </div>
           {error && <p role="alert" className="text-rose-300">{error}</p>}
         </div>}

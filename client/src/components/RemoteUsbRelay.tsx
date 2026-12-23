@@ -1,3 +1,4 @@
+import { loadData } from "../interaction";
 import { StatusBadge } from "./library/StatusBadge";
 import { RequestConsent } from "./RequestConsent";
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +19,7 @@ class RelayError extends Error {
 }
 
 async function relay<T>(operation: string, data: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  const res = await fetch("/api/usb-relay", {
+  const res = await loadData(operation === "poll" ? "sync" : "relay", "/api/usb-relay", {
     method: "POST", cache: "no-store", signal: signal ?? AbortSignal.timeout(7000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ operation, ...data }),
@@ -54,7 +55,7 @@ export function RemoteUsbRelay({ appId }: { appId: string }) {
       setMessage(reason);
       void previous?.close();
     }
-    if (notify) {
+    if (notify && !retired.current.has(target.id)) {
       retired.current.add(target.id);
       try {
         await relay("revoke", target);
@@ -68,7 +69,7 @@ export function RemoteUsbRelay({ appId }: { appId: string }) {
   useEffect(() => {
     alive.current = true;
     const controller = new AbortController();
-    fetch("/api/usb-relay/status", { signal: controller.signal, cache: "no-store" })
+    loadData("relay", "/api/usb-relay/status", { signal: controller.signal, cache: "no-store" })
       .then(res => res.ok ? res.json() : { available: false })
       .then(value => { if (!controller.signal.aborted) setAvailable(value.available === true); })
       .catch(() => { if (!controller.signal.aborted) setAvailable(false); });
@@ -136,7 +137,7 @@ export function RemoteUsbRelay({ appId }: { appId: string }) {
     try {
       if (!alive.current) { await connected.close(); return; }
       device.current = connected;
-      setMessage("Android authorized. Creating the relay pairing session…");
+      setMessage("Android authorized. Creating the relay pairing sessionï¿½");
       const created = await relay<{ id: string; owner: string; invite: string }>("create", { admission }).catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : "The relay did not respond.";
         throw new Error("Android authorized, but the relay could not create a pairing session. " + reason);
@@ -240,7 +241,7 @@ export function RemoteUsbRelay({ appId }: { appId: string }) {
         )}
         <button type="button" className={button} onClick={() => void end(session, "Session closed. Sharing stopped.")}>Revoke session</button>
       </>}
-      <p role="status">{message}</p>
+      <p role="status">{busy && !message ? "Workingâ€¦" : message}</p>
     </section>
   );
 }

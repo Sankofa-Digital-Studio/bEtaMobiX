@@ -137,3 +137,69 @@ dialog.studio-drawer {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Let phrases wrap at spaces. Only long technical values need an emergency break. */
+#root {
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+#root :is(.break-all, .break-words, .font-mono, code, pre, td) {
+  word-break: normal;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+#root :is(button, summary, label, h2, h3, p) {
+  min-width: 0;
+  word-break: normal;
+  text-wrap: pretty;
+}
+#root button:disabled { cursor: not-allowed; opacity: .55; }
+#root :is(main, dialog:not(.studio-drawer)) button:not([role=radio]) {
+  min-height: 44px;
+  max-width: 100%;
+  padding-block: 10px;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+#root button > svg { flex-shrink: 0; }
+#root :is(main, dialog:not(.studio-drawer)) .flex:has(> button + button) {
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#root main .flex > div:not(.shrink-0) { min-width: 0; }
+#root main button > span { min-width: 0; }
+@media (max-width: 640px) {
+  #root main .grid:has(> button) { gap: 10px; }
+  #root main .grid:has(> button) > button { width: 100%; }
+  #root main button:not([role=radio]):only-child { margin-inline: auto; }
+  #root main .space-y-2:has(> button + button) > button { margin-inline: auto; }
+  #root main :is(.flex,.grid):has(> button) { max-width: 100%; }
+}
+
+.studio-top {
+  position: fixed;
+  z-index: 25;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #22d3ee;
+  color: #020617;
+  box-shadow: 0 3px 14px #02061766;
+  opacity: .24;
+  transition: opacity 220ms ease;
+}
+.studio-top[data-state="visible"], .studio-top:focus-visible, .studio-top:active { opacity: 1; }
+@media (hover: hover) {
+  .studio-top:hover { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-top { transition: none; }
+}
+#root main { padding-bottom: 80px; }

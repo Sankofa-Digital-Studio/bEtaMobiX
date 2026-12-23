@@ -1,3 +1,4 @@
+import { guarded, usePending, reveal } from "../interaction";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Play,
@@ -83,7 +84,7 @@ export const TestRunnerView: React.FC<Props> = ({
   const [targetMode, setTargetMode] = useState<"emulated" | "adb" | "ios" | "remote-webusb">("emulated");
   const [selectedRemoteDeviceId, setSelectedRemoteDeviceId] = useState<string>("");
   const [scenario, setScenario] = useState(
-    targetContext?.scenario || `${audit.appName} Multi-Perspective Probe`
+    targetContext?.scenario || `${audit.appName} website checks`
   );
   const [testMode, setTestMode] = useState<boolean>(audit.appId === "umk-commercial" && hasLocalPreview);
   const [interactivePause, setInteractivePause] = useState<boolean>(false);
@@ -94,11 +95,16 @@ export const TestRunnerView: React.FC<Props> = ({
   const [commentTypeByRun, setCommentTypeByRun] = useState<Record<string, string>>({});
   const [galleryDeviceFilter, setGalleryDeviceFilter] = useState<"all" | "android" | "ios">("all");
   const [startedRunId, setStartedRunId] = useState<string | null>(null);
+  const launching = usePending("checks", "cypress");
+  const controlling = usePending("control");
+  const commenting = usePending("comment");
+  const exporting = usePending("report");
   const [submitting, setSubmitting] = useState(false);
   const [cypressError, setCypressError] = useState<string | null>(null);
   const [interactiveLaunchMsg, setInteractiveLaunchMsg] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  useEffect(() => { if (errorMsg) reveal("runner-error"); }, [errorMsg]);
 
   useEffect(() => {
     setSelectedSuites(defaultSuiteIds.length ? defaultSuiteIds : allowedSuites.map((s) => s.id));
@@ -124,9 +130,10 @@ export const TestRunnerView: React.FC<Props> = ({
     setSelectedSuites((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const handleExecute = async () => {
+  const handleExecute = guarded("checks", async () => {
     if (isAnyRunActive || (selectedSuites.length === 0 && !testMode)) return;
     setSubmitting(true);
+    reveal("check-result");
     setStartError(null);
     try {
       const res = await fetch("/api/runs/execute", {
@@ -161,10 +168,11 @@ export const TestRunnerView: React.FC<Props> = ({
     } finally {
       setSubmitting(false);
     }
-  };
+  });
 
-  const handleOpenInteractiveCypress = async () => {
+  const handleOpenInteractiveCypress = guarded("cypress", async () => {
     setCypressError(null);
+    reveal("cypress-action");
     setInteractiveLaunchMsg("Checking Cypress on the host computer…");
     try {
       const res = await fetch("/api/cypress/interactive", {
@@ -183,9 +191,9 @@ export const TestRunnerView: React.FC<Props> = ({
       setCypressError(String(err instanceof Error ? err.message : err));
       setInteractiveLaunchMsg(null);
     }
-  };
+  });
 
-  const handleRunControl = async (runId: string, action: "pause" | "resume" | "abort") => {
+  const handleRunControl = guarded("control", async (runId: string, action: "pause" | "resume" | "abort") => {
     setErrorMsg(null);
     try {
       const res = await fetch(`/api/runs/${encodeURIComponent(runId)}/${action}`, {
@@ -200,9 +208,9 @@ export const TestRunnerView: React.FC<Props> = ({
     } catch (err) {
       setErrorMsg(String(err instanceof Error ? err.message : err));
     }
-  };
+  });
 
-  const handleAddComment = async (runId: string) => {
+  const handleAddComment = guarded("comment", async (runId: string) => {
     const text = (commentTextByRun[runId] || "").trim();
     if (!text) return;
     setErrorMsg(null);
@@ -227,16 +235,16 @@ export const TestRunnerView: React.FC<Props> = ({
     } catch (err) {
       setErrorMsg(String(err instanceof Error ? err.message : err));
     }
-  };
+  });
 
-  const handleReportDownload = async (run: TestRun, format: ReportFormat) => {
+  const handleReportDownload = guarded("report", async (run: TestRun, format: ReportFormat) => {
     setErrorMsg(null);
     try {
       await exportRunReport(run, format, isCloud);
     } catch (err) {
       setErrorMsg(String(err instanceof Error ? err.message : err));
     }
-  };
+  });
 
   const connectedAndroid = devices?.adb.devices.filter((d) => d.state === "device") || [];
   const connectedIos = devices?.ios.devices || [];
@@ -451,11 +459,11 @@ export const TestRunnerView: React.FC<Props> = ({
 
         </details>
 
-        {errorMsg && <p role="alert" className="text-sm text-rose-200">{errorMsg}</p>}
+        {errorMsg && <p id="runner-error" role="alert" className="text-sm text-rose-200">{errorMsg}</p>}
         <div className="space-y-2">
           <button
             type="button"
-            disabled={submitting || isAnyRunActive || (selectedSuites.length === 0 && !testMode)}
+            disabled={launching || submitting || isAnyRunActive || (selectedSuites.length === 0 && !testMode)}
             onClick={handleExecute}
             className="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
@@ -468,7 +476,7 @@ export const TestRunnerView: React.FC<Props> = ({
           </button>
 
           {(startedRunId || startError) && (
-            <a href="#check-result" className="inline-flex min-h-11 items-center text-sm text-cyan-300 underline underline-offset-4">
+            <a href="#check-result" onClick={event => { event.preventDefault(); reveal("check-result"); }} className="inline-flex min-h-11 items-center text-sm text-cyan-300 underline underline-offset-4">
               Read the check result
             </a>
           )}
@@ -476,7 +484,7 @@ export const TestRunnerView: React.FC<Props> = ({
             <details className="rounded-xl border border-slate-700 p-3 text-sm">
               <summary className="cursor-pointer font-semibold">Cypress on the host computer</summary>
               <p className="my-2 text-slate-300">Cypress opens a separate desktop window on the computer running Studio. Choose a test there and read its results in that window.</p>
-              <button type="button" onClick={handleOpenInteractiveCypress} disabled={isAnyRunActive} className="min-h-11 rounded-lg border border-slate-600 px-3 font-semibold disabled:opacity-50">
+              <button type="button" id="cypress-action" onClick={handleOpenInteractiveCypress} disabled={launching || isAnyRunActive} className="min-h-11 rounded-lg border border-slate-600 px-3 font-semibold disabled:opacity-50">
                 Open Cypress on host
               </button>
               {cypressError && <p role="alert" className="mt-2 text-rose-200">Cypress couldn’t start. {cypressError}</p>}
@@ -555,7 +563,7 @@ export const TestRunnerView: React.FC<Props> = ({
               );
               return (
                 <div key={run.id} className="p-4 space-y-3 text-xs">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-col gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         {run.status === "PASSED" && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
@@ -583,11 +591,11 @@ export const TestRunnerView: React.FC<Props> = ({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
                       {!isCloud && run.status === "RUNNING" && (
                         <button
                           type="button"
-                          onClick={() => handleRunControl(run.id, "pause")}
+                          disabled={controlling} onClick={() => handleRunControl(run.id, "pause")}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer"
                         >
                           <Pause className="w-3.5 h-3.5" />
@@ -598,7 +606,7 @@ export const TestRunnerView: React.FC<Props> = ({
                         <>
                           <button
                             type="button"
-                            onClick={() => handleRunControl(run.id, "resume")}
+                            disabled={controlling} onClick={() => handleRunControl(run.id, "resume")}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5" />
@@ -606,7 +614,7 @@ export const TestRunnerView: React.FC<Props> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleRunControl(run.id, "abort")}
+                            disabled={controlling} onClick={() => handleRunControl(run.id, "abort")}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
                           >
                             <Square className="w-3.5 h-3.5" />
@@ -618,7 +626,7 @@ export const TestRunnerView: React.FC<Props> = ({
                         type="button"
                         aria-expanded={expandedCommentsRunId === run.id}
                         onClick={() =>
-                          setExpandedCommentsRunId(expandedCommentsRunId === run.id ? null : run.id)
+                          { setExpandedCommentsRunId(expandedCommentsRunId === run.id ? null : run.id); reveal("comments-" + run.id); }
                         }
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 font-semibold cursor-pointer"
                       >
@@ -629,7 +637,7 @@ export const TestRunnerView: React.FC<Props> = ({
                         <button
                           type="button"
                           aria-expanded={isExpanded}
-                          onClick={() => setExpandedGalleryRunId(isExpanded ? null : run.id)}
+                          onClick={() => { setExpandedGalleryRunId(isExpanded ? null : run.id); reveal("gallery-" + run.id); }}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -638,7 +646,7 @@ export const TestRunnerView: React.FC<Props> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => handleReportDownload(run, "html")}
+                        disabled={exporting} onClick={() => handleReportDownload(run, "html")}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -646,28 +654,28 @@ export const TestRunnerView: React.FC<Props> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleReportDownload(run, "md")}
+                        disabled={exporting} onClick={() => handleReportDownload(run, "md")}
                         className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
                       >
                         MD
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleReportDownload(run, "json")}
+                        disabled={exporting} onClick={() => handleReportDownload(run, "json")}
                         className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
                       >
                         JSON
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleReportDownload(run, "junit")}
+                        disabled={exporting} onClick={() => handleReportDownload(run, "junit")}
                         className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold cursor-pointer"
                       >
                         JUnit XML
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleReportDownload(run, "csv")}
+                        disabled={exporting} onClick={() => handleReportDownload(run, "csv")}
                         className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold cursor-pointer"
                       >
                         CSV
@@ -676,7 +684,7 @@ export const TestRunnerView: React.FC<Props> = ({
                   </div>
 
                   {(expandedCommentsRunId === run.id || run.status === "PAUSED") && (
-                    <div className="rounded-xl border border-amber-500/30 bg-slate-950 p-3.5 space-y-3">
+                    <div id={"comments-" + run.id} className="rounded-xl border border-amber-500/30 bg-slate-950 p-3.5 space-y-3">
                       <div className="font-bold text-amber-300 flex items-center justify-between gap-2">
                         <span>Interactive Reviewer Comments &amp; Step Annotations</span>
                         <span className="text-[10px] font-mono text-slate-400">
@@ -740,7 +748,7 @@ export const TestRunnerView: React.FC<Props> = ({
                         />
                         <button
                           type="button"
-                          disabled={!(commentTextByRun[run.id] || "").trim()}
+                          disabled={commenting || !(commentTextByRun[run.id] || "").trim()}
                           onClick={() => handleAddComment(run.id)}
                           className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-xs cursor-pointer"
                         >
@@ -751,7 +759,7 @@ export const TestRunnerView: React.FC<Props> = ({
                   )}
 
                   {isExpanded && gallery.length > 0 && (
-                    <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-4">
+                    <div id={"gallery-" + run.id} className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-4">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="font-bold text-cyan-300">
                           Test Mode Dual-Device Evidence Gallery ({filteredGallery.length})
@@ -762,7 +770,7 @@ export const TestRunnerView: React.FC<Props> = ({
                               key={f}
                               type="button"
                               aria-pressed={galleryDeviceFilter === f}
-                              onClick={() => setGalleryDeviceFilter(f)}
+                              onClick={() => { setGalleryDeviceFilter(f); reveal("gallery-" + run.id); }}
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase cursor-pointer ${
                                 galleryDeviceFilter === f
                                   ? "bg-cyan-500 text-slate-950"

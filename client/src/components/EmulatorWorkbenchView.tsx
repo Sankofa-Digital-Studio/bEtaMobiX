@@ -1,3 +1,4 @@
+import { guarded, usePending, motion } from "../interaction";
 import React, { useEffect, useRef, useState } from "react";
 import { Smartphone, Tablet, Monitor, RotateCw, ExternalLink, Play, Send, Shield } from "lucide-react";
 import { AppSummary, AuditPayload, DeviceScanPayload, StudioInfo, TargetContext } from "../types";
@@ -59,7 +60,22 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
         : `${audit.appName} Multi-Device Verification`)
   );
   const [adbLaunchMsg, setAdbLaunchMsg] = useState<string | null>(null);
+  const pending = usePending("devices");
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const revealPreview = () => {
+    requestAnimationFrame(() => {
+      const stage = stageRef.current;
+      if (!stage?.getClientRects().length) return;
+      const header = document.querySelector("header.sticky");
+      const offset = (header?.getBoundingClientRect().bottom ?? 0) + 12;
+      stage.scrollTop = 0;
+      stage.scrollLeft = 0;
+      window.scrollTo({
+        top: window.scrollY + stage.getBoundingClientRect().top - offset,
+        behavior: motion(),
+      });
+    });
+  };
   const [stageWidth, setStageWidth] = useState(960);
   const [scaleMode, setScaleMode] = useState<"fit" | "actual">("fit");
 
@@ -113,7 +129,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
 
   const viewingResource = Boolean(routeOverride && !declaredRoutes.some(({ path }) => path === routeOverride));
 
-  const handleLaunchOnAdb = async () => {
+  const handleLaunchOnAdb = guarded("devices", async () => {
     setAdbLaunchMsg("Sending VIEW intent to connected Android device...");
     try {
       const serial = devices?.adb.devices.find((d) => d.state === "device")?.serial || "";
@@ -131,7 +147,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
     } catch (err) {
       setAdbLaunchMsg(String(err));
     }
-  };
+  });
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-6">
@@ -154,6 +170,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
                   type="button"
                   onClick={() => {
                     setPreset(key);
+                    revealPreview();
                     onUpdateTargetContext(buildPageContext({ deviceProfile: key }));
                   }}
                   className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
@@ -163,14 +180,14 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{key.toUpperCase()}</span>
+                  <span className="min-w-0">{key.toUpperCase()}</span>
                 </button>
               );
             })}
           </div>
           <button
             type="button"
-            onClick={() => setLandscape((v) => !v)}
+            onClick={() => { setLandscape((v) => !v); revealPreview(); }}
             className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" />
@@ -186,7 +203,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
             <button
               type="button"
               disabled={!hasLocalPreview}
-              onClick={() => setTargetSource("local")}
+              onClick={() => { setTargetSource("local"); revealPreview(); }}
               title={
                 !hasLocalPreview
                   ? isCloud
@@ -206,7 +223,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
             </button>
             <button
               type="button"
-              onClick={() => setTargetSource("live")}
+              onClick={() => { setTargetSource("live"); revealPreview(); }}
               className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
                 targetSource === "live"
                   ? "bg-amber-500 text-slate-950 border-amber-400"
@@ -230,6 +247,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
             onChange={(e) => {
               const nextPath = e.target.value;
               setSelectedRoutePath(nextPath);
+              revealPreview();
               setRouteOverride("");
               onUpdateTargetContext(buildPageContext({ routePath: nextPath, targetUrl: new URL(nextPath, baseUrl).href }));
             }}
@@ -246,7 +264,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={() => setRouteOverride("")}
+                onClick={() => { setRouteOverride(""); revealPreview(); }}
                 className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
               >
                 Selected Route
@@ -255,7 +273,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
                 <button
                   key={chip.label}
                   type="button"
-                  onClick={() => setRouteOverride(chip.path)}
+                  onClick={() => { setRouteOverride(chip.path); revealPreview(); }}
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
                 >
                   {chip.label}
@@ -293,7 +311,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
 
           <button
             type="button"
-            disabled={isRunActive}
+            disabled={pending || isRunActive}
             onClick={handleLaunchOnAdb}
             className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-emerald-300 border border-emerald-800/60 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
@@ -335,7 +353,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
               <button
                 type="button"
                 aria-pressed={scaleMode === "fit"}
-                onClick={() => setScaleMode("fit")}
+                onClick={() => { setScaleMode("fit"); revealPreview(); }}
                 className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
                   scaleMode === "fit" ? "bg-cyan-500 text-slate-950 font-bold" : "text-slate-300 hover:text-white"
                 }`}
@@ -345,7 +363,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
               <button
                 type="button"
                 aria-pressed={scaleMode === "actual"}
-                onClick={() => setScaleMode("actual")}
+                onClick={() => { setScaleMode("actual"); revealPreview(); }}
                 className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
                   scaleMode === "actual"
                     ? "bg-cyan-500 text-slate-950 font-bold"
@@ -363,7 +381,7 @@ export const EmulatorWorkbenchView: React.FC<Props> = ({
                 <span>Sandboxed Guest Storage</span>
               </span>
             )}
-            <span className="font-mono text-cyan-400 truncate max-w-full sm:max-w-md">{fullTargetUrl}</span>
+            <span className="font-mono text-cyan-400 max-w-full sm:max-w-md">{fullTargetUrl}</span>
           </div>
         </div>
 

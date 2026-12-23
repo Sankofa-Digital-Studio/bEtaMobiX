@@ -1,3 +1,4 @@
+import { motion } from "../interaction";
 import React, { useEffect, useRef, useState } from "react";
 import { X, RotateCcw, ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
 import {
@@ -48,6 +49,9 @@ export const TestScopeCarouselModal: React.FC<Props> = ({
   const [title, setTitle] = useState(initialTitle);
   const [userText, setUserText] = useState(initialUserText);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    dialogRef.current?.querySelector(".overflow-y-auto")?.scrollTo({ top: 0, behavior: motion() });
+  }, [currentIndex]);
   const pointerDownOnBackdropRef = useRef(false);
 
   useEffect(() => {

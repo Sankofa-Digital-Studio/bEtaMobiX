@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Studio now guides users to previews and results, shows request progress and limits repeated submissions. The mobile menu opens on the right and the floating return button fades after two seconds.
+- Added 15 Senatla acceptance criteria and supporting checks.
 - App review now explains the before and after averages and lets readers expand individual findings.
 - Mobile report buttons have more space between them. Each Studio page includes a Back to top button.
 

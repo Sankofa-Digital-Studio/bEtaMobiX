@@ -1,3 +1,4 @@
+import { guarded, usePending, reveal } from "../interaction";
 import { RemoteUsbRelay } from "./RemoteUsbRelay";
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
@@ -34,6 +35,7 @@ export const DeviceLabView: React.FC<Props> = ({
   const [webUsbBusy, setWebUsbBusy] = useState(false);
   const [webUsbMsg, setWebUsbMsg] = useState<string | null>(null);
   const [remoteSnapUrl, setRemoteSnapUrl] = useState<string | null>(null);
+  const pending = usePending("devices");
   const [bridgeMsg, setBridgeMsg] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [snapBusy, setSnapBusy] = useState(false);
@@ -56,7 +58,7 @@ export const DeviceLabView: React.FC<Props> = ({
       .catch(() => {});
   }, [studioInfo?.primaryShareUrl, studioInfo?.localUrl]);
 
-  const handleConnectIp = async (e: React.FormEvent) => {
+  const handleConnectIp = guarded("devices", async (e: React.FormEvent) => {
     e.preventDefault();
     setBridgeMsg("Connecting via ADB TCP/IP...");
     const res = await fetch("/api/devices/adb/connect", {
@@ -67,9 +69,9 @@ export const DeviceLabView: React.FC<Props> = ({
     const json = await res.json();
     setBridgeMsg(json.stdout || json.stderr || "Done");
     onRefreshDevices();
-  };
+  });
 
-  const handleReverseBridge = async (serial: string) => {
+  const handleReverseBridge = guarded("devices", async (serial: string) => {
     const res = await fetch("/api/devices/adb/reverse", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -77,9 +79,9 @@ export const DeviceLabView: React.FC<Props> = ({
     });
     const json = await res.json();
     setBridgeMsg(json.ok ? `ADB reverse bridge active on tcp:${studioInfo?.port || 4170}` : json.stderr);
-  };
+  });
 
-  const handleDualPhysicalSnapshot = async () => {
+  const handleDualPhysicalSnapshot = guarded("devices", async () => {
     setSnapBusy(true);
     try {
       const res = await fetch("/api/devices/screenshot", {
@@ -88,13 +90,14 @@ export const DeviceLabView: React.FC<Props> = ({
         body: JSON.stringify({}),
       });
       const json = await res.json();
+      reveal("snapshot-result");
       setDualSnap({ android: json.android, ios: json.ios });
     } catch (err) {
       setBridgeMsg(String(err));
     } finally {
       setSnapBusy(false);
     }
-  };
+  });
 
   const handleBrowserWebUsbConnect = async () => {
     if (!onConnectWebUsb) return;
@@ -110,7 +113,7 @@ export const DeviceLabView: React.FC<Props> = ({
     }
   };
 
-  const handleRemoteDeviceCommand = async (remoteId: string, action: "launch_url" | "screencap") => {
+  const handleRemoteDeviceCommand = guarded("devices", async (remoteId: string, action: "launch_url" | "screencap") => {
     if (isRunActive) return;
     setWebUsbMsg(`Sending ${action} to ${remoteId}...`);
     try {
@@ -133,7 +136,7 @@ export const DeviceLabView: React.FC<Props> = ({
     } catch (err) {
       setWebUsbMsg(String(err instanceof Error ? err.message : err));
     }
-  };
+  });
 
   return (
     <div className="space-y-6">
@@ -152,7 +155,7 @@ export const DeviceLabView: React.FC<Props> = ({
             </div>
             <button
               type="button"
-              disabled={isRunActive}
+              disabled={pending || isRunActive}
               onClick={onRefreshDevices}
               className="px-3 py-1.5 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
             >
@@ -179,8 +182,8 @@ export const DeviceLabView: React.FC<Props> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={isRunActive}
-                    onClick={() => handleReverseBridge(d.serial)}
+                    disabled={pending || isRunActive}
+                    onClick={() => handleReverseBridge(d.serial).catch(err => setBridgeMsg(String(err)))}
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-slate-950 font-bold text-[11px] cursor-pointer"
                   >
                     adb reverse
@@ -196,7 +199,7 @@ export const DeviceLabView: React.FC<Props> = ({
             )}
           </div>
 
-          <form onSubmit={handleConnectIp} className="pt-2 border-t border-slate-800 space-y-2">
+          <form onSubmit={event => { event.preventDefault(); if (!pending) void handleConnectIp(event).catch(err => setBridgeMsg(String(err))); }} className="pt-2 border-t border-slate-800 space-y-2">
             <label htmlFor="adb-ip-input" className="text-xs font-bold text-slate-300 block">Wireless ADB / Remote IP Connect</label>
             <div className="flex flex-wrap gap-2">
               <input
@@ -217,7 +220,7 @@ export const DeviceLabView: React.FC<Props> = ({
               />
               <button
                 type="submit"
-                disabled={isRunActive}
+                disabled={pending || isRunActive}
                 className="px-4 py-2 min-h-[38px] rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold text-xs cursor-pointer"
               >
                 Connect
@@ -277,7 +280,7 @@ export const DeviceLabView: React.FC<Props> = ({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={snapBusy || isCloud || isRunActive}
+                      disabled={pending || snapBusy || isCloud || isRunActive}
                       onClick={handleDualPhysicalSnapshot}
                       className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-[11px] cursor-pointer"
                     >
@@ -309,7 +312,7 @@ export const DeviceLabView: React.FC<Props> = ({
           </div>
           <button
             type="button"
-            disabled={snapBusy || isCloud || isRunActive}
+            disabled={pending || snapBusy || isCloud || isRunActive}
             onClick={handleDualPhysicalSnapshot}
             className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-2 cursor-pointer"
           >
@@ -319,7 +322,7 @@ export const DeviceLabView: React.FC<Props> = ({
         </div>
 
         {dualSnap && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div id="snapshot-result" className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
               <div className="font-bold text-emerald-400">Physical Android (ADB)</div>
               {dualSnap.android?.ok && dualSnap.android.url ? (

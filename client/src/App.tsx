@@ -1,3 +1,5 @@
+import { BackToTop } from "./components/BackToTop";
+import { loadData, motion, usePending } from "./interaction";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Activity, Smartphone, Play, Usb, ClipboardCheck, Sparkles, AlertCircle, RotateCw, Menu, X } from "lucide-react";
@@ -124,6 +126,7 @@ export default function App() {
   const [tab, setTab] = useState<TabId>(initialParams.view);
   const [studioInfo, setStudioInfo] = useState<StudioInfo | null>(null);
   const [apps, setApps] = useState<AppSummary[]>([]);
+  const loadingApp = usePending("app");
   const [audit, setAudit] = useState<AuditPayload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -167,7 +170,7 @@ export default function App() {
     if (score) window.history.replaceState(window.history.state, "", url);
     else window.history.pushState(window.history.state, "", url);
     setScore(value);
-    window.scrollTo(0, 0);
+    window.scrollTo({top: 0, behavior: motion()});
   };
 
   const syncUrlParams = useCallback((nextAppId: string, nextView: TabId, replace = false) => {
@@ -192,7 +195,7 @@ export default function App() {
   const refreshDevices = useCallback(async () => {
     if (isAnyRunActiveRef.current) return;
     try {
-      const res = await fetch("/api/devices/scan");
+      const res = await loadData("devices", "/api/devices/scan");
       if (res.ok) setDevices(await res.json());
     } catch {
       /* ignore scan failure */
@@ -218,11 +221,11 @@ export default function App() {
     let ws: WebSocket | null = null;
 
     Promise.all([
-      fetch("/api/studio/info", { signal: controller.signal }).then((r) => {
+      loadData("app", "/api/studio/info", { signal: controller.signal }).then((r) => {
         if (!r.ok) throw new Error(`Studio info HTTP ${r.status}`);
         return r.json();
       }),
-      fetch("/api/apps", { signal: controller.signal }).then((r) => {
+      loadData("app", "/api/apps", { signal: controller.signal }).then((r) => {
         if (!r.ok) throw new Error(`Apps registry HTTP ${r.status}`);
         return r.json();
       }),
@@ -397,7 +400,7 @@ export default function App() {
     setLoadError(null);
 
     Promise.all([
-      fetch(`/api/apps/${encodeURIComponent(activeAppId)}`, { signal: controller.signal }).then(
+      loadData("app", `/api/apps/${encodeURIComponent(activeAppId)}`, { signal: controller.signal }).then(
         async (r) => {
           if (!r.ok) {
             const errBody = await r.json().catch(() => ({}));
@@ -406,7 +409,7 @@ export default function App() {
           return r.json();
         }
       ),
-      fetch(`/api/runs?appId=${encodeURIComponent(activeAppId)}`, {
+      loadData("app", `/api/runs?appId=${encodeURIComponent(activeAppId)}`, {
         signal: controller.signal,
       }).then((r) => (r.ok ? r.json() : { runs: [] })),
     ])
@@ -480,6 +483,8 @@ export default function App() {
       setVisitedTabs((prev) => (prev.has(nextTab) ? prev : new Set([...prev, nextTab])));
       setTab(nextTab);
       syncUrlParams(activeAppId, nextTab);
+      // Position the new page before the browser captures the transition.
+      window.scrollTo({ top: 0, behavior: typeof doc.startViewTransition === "function" ? "instant" : motion() });
       closeNavDrawer();
     };
     const doc = document as Document & {
@@ -521,7 +526,7 @@ export default function App() {
           <p className="text-xs font-mono text-slate-300">{loadError}</p>
           <button
             type="button"
-            onClick={() => setReloadNonce((n) => n + 1)}
+            disabled={loadingApp} onClick={() => setReloadNonce((n) => n + 1)}
             className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" />
@@ -597,7 +602,7 @@ export default function App() {
                     }`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-cyan-400" : "text-slate-400"}`} />
-                    <span className="truncate">{label}</span>
+                    <span className="min-w-0">{label}</span>
                   </button>
                 );
               })}
@@ -610,32 +615,26 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col overflow-x-clip pb-[env(safe-area-inset-bottom)]">
       <header className="border-b border-slate-800 bg-slate-900/85 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap min-w-0">
-            {tab !== "home" && <button
-              type="button"
-              onClick={openNavDrawer}
-              aria-label="Open Workspace Navigation"
-              className="lg:hidden min-w-[40px] min-h-[40px] p-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-500 cursor-pointer flex items-center justify-center"
-            >
-              <Menu className="w-4 h-4" />
-            </button>}
-            <div className="w-8 h-8 rounded-xl bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">
-              βX
-            </div>
-            <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <button type="button" onClick={() => handleSelectTab("home")} className="min-h-11 text-sm font-bold text-white hover:text-cyan-300">
-                bEtaMobiX <span className="hidden sm:inline font-normal text-slate-400">QA Studio</span>
-              </button>
-              {tab !== "home" && <>
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-6">
+          <button type="button" onClick={() => handleSelectTab("home")}
+            className="flex min-h-11 items-center gap-2 text-sm font-bold text-white hover:text-cyan-300">
+            <span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-cyan-400 text-xs font-black text-slate-950">βX</span>
+            <span>bEtaMobiX <span className="hidden sm:inline font-normal text-slate-400">QA Studio</span></span>
+          </button>
+          {tab !== "home" && <>
+            <button type="button" onClick={openNavDrawer} aria-label="Open Workspace Navigation"
+              className="order-2 grid shrink-0 size-11 place-items-center rounded-xl border border-slate-700 text-cyan-100 lg:hidden">
+              <Menu size={22} />
+            </button>
+            <div className="order-3 flex w-full min-w-0 items-center gap-2 lg:order-none lg:w-auto">
               <label htmlFor="active-pwa-select" className="sr-only">
                 App to test
               </label>
-              <select
+              <select disabled={loadingApp}
                 id="active-pwa-select"
                 value={activeAppId}
                 onChange={(e) => handleSelectApp(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-400 max-w-[170px] sm:max-w-[260px] md:max-w-none truncate"
+                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-400 min-h-10 min-w-0 flex-1 lg:flex-none lg:max-w-[280px]"
               >
                 {(apps.length > 0 ? apps : audit.stagedApps || []).map((a) => (
                   <option key={a.id} value={a.id}>
@@ -652,11 +651,10 @@ export default function App() {
               >
                 {activeApp?.auditState || audit.auditState}
               </span>
-              </>}
             </div>
-          </div>
+          </>}
 
-          {tab !== "home" && <div className="flex items-center gap-2 flex-wrap" aria-live="polite">
+          {tab !== "home" && <div className="order-1 ml-auto flex flex-wrap items-center justify-end gap-2 max-lg:max-w-[32%]" aria-live="polite">
             {connectedAndroid.length > 0 && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-mono font-bold">
                 <span className={`w-1.5 h-1.5 rounded-full bg-emerald-400 ${isAnyRunActive ? "animate-ping" : ""}`} />
@@ -677,12 +675,12 @@ export default function App() {
                 {latestRun?.status === "PAUSED" ? "Run Paused (Interactive)" : "Test Run Active"}
               </span>
             ) : latestRun ? (
-              <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-mono">
+              <span className="hidden lg:inline-flex px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-mono">
                 Last Run: {latestRun.status} ({activeRuns.length})
               </span>
             ) : null}
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+              className={`hidden lg:inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                 studioInfo?.runtimeMode === "vercel-cloud"
                   ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"
                   : "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40"
@@ -699,7 +697,7 @@ export default function App() {
               <span>{loadError}</span>
               <button
                 type="button"
-                onClick={() => setReloadNonce((n) => n + 1)}
+                disabled={loadingApp} onClick={() => setReloadNonce((n) => n + 1)}
                 className="underline font-semibold cursor-pointer"
               >
                 Retry
@@ -728,7 +726,7 @@ export default function App() {
         }}
         className="studio-drawer lg:hidden"
       >
-        <div className="studio-drawer-sheet bg-slate-900 border-r border-slate-800 p-4 flex flex-col gap-4">
+        <div className="studio-drawer-sheet ml-auto bg-slate-900 border-l border-slate-800 p-4 flex flex-col gap-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-cyan-500 text-slate-950 font-black flex items-center justify-center text-xs">
@@ -773,7 +771,7 @@ export default function App() {
 
               <div className="mt-8">
                 <label htmlFor="home-app-select" className="block text-sm font-medium">Choose an app</label>
-                <select
+                <select disabled={loadingApp}
                   id="home-app-select"
                   value={activeAppId}
                   onChange={(event) => handleSelectApp(event.target.value)}
@@ -815,7 +813,11 @@ export default function App() {
               <p>{tab === "emulator" ? "Preview the selected app" : "Automated checks for the selected app"}</p>
             </div>
           )}
-          <div key={audit.appId}>
+          <div
+            key={audit.appId}
+            ref={el => { if (el) el.inert = loadingApp || activeAppId !== audit.appId; }}
+            aria-busy={loadingApp}
+          >
             {visitedTabs.has("audit") && (
               <TabPanelSlot active={tab === "audit"}>
                 <ExecutiveAuditView
@@ -913,13 +915,7 @@ export default function App() {
               </TabPanelSlot>
             )}
           </div>
-          <div className="mt-8 flex justify-center">
-            <button type="button" className="min-h-12 rounded-full border border-slate-700 px-5 text-sm text-cyan-200 hover:bg-slate-800"
-              onClick={() => {
-                document.querySelector<HTMLElement>("header button")?.focus({ preventScroll: true });
-                window.scrollTo(0, 0);
-              }}>↑ Back to top</button>
-          </div>
+          <BackToTop />
         </main>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { reveal } from "../interaction";
 import React, { useMemo, useState } from "react";
 import { AuditPayload } from "../types";
 
@@ -39,7 +40,7 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
         <div>
           <h2 className="text-base font-bold text-white">UAT Criteria &amp; Multi-Device Traceability Matrix</h2>
           <p className="text-xs text-slate-400">
-            Mapped 1:1 to automated Vitest &amp; Cypress suites across Android, iOS, Tablet &amp; Desktop
+            Check the method on each row. Physical device steps require recorded observations.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -47,7 +48,7 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
             <button
               key={aud}
               type="button"
-              onClick={() => setAudienceFilter(aud)}
+              onClick={() => { setAudienceFilter(aud); reveal("criteria"); }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                 effectiveFilter === aud
                   ? "bg-cyan-500 text-slate-950"
@@ -61,7 +62,7 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
       </div>
 
       <div
-        role="region"
+        id="criteria" role="region"
         aria-label="User Acceptance Testing Criteria Matrix"
         tabIndex={0}
         className="overflow-x-auto studio-table-region p-2 sm:p-0"
@@ -77,7 +78,7 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
               <th className="px-4 py-3">Dimension</th>
               <th className="px-4 py-3">Devices</th>
               <th className="px-4 py-3">Acceptance Criteria</th>
-              <th className="px-4 py-3">Automated Test Mapping</th>
+              <th className="px-4 py-3">Test method</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800 text-slate-200">
@@ -98,7 +99,7 @@ export const UatMatrixView: React.FC<Props> = ({ audit }) => {
                 <td data-label="Acceptance Criteria" className="px-4 py-3 max-w-md">
                   {row.criteria}
                 </td>
-                <td data-label="Automated Test Mapping" className="px-4 py-3 font-mono text-[11px] text-emerald-300">
+                <td data-label="Test method" className="px-4 py-3 font-mono text-[11px] text-emerald-300">
                   {row.testFile}
                 </td>
               </tr>

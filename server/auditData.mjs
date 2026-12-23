@@ -1,3 +1,4 @@
+import { brianChecks } from './brian.mjs';
 export const UMK_COMMERCIAL_AUDIT = {
   appId: "umk-commercial",
   appName: "Umk-Commercial (PowerCalc SA)",
@@ -341,6 +342,7 @@ export const SENATLA_OPS_QA_AUDIT = {
     },
   ],
   uatMatrix: [
+    ...brianChecks,
     { id: "SOPS-COMP-01", audience: "Competitors", dimension: "UAT Canonical Isolation", devices: "Desktop, Mobile", testFile: "liveHttpProbe / routing", criteria: "Verify canonical, og:url, and X-Robots-Tag distinguish senatla-ops-uat from production." },
     { id: "SOPS-COMP-02", audience: "Competitors", dimension: "PWA Installability", devices: "Android, iOS, Desktop", testFile: "manifestProbe / pwa", criteria: "manifest.webmanifest returns 200 with display standalone, orientation any, and 192/512/maskable/180 icons." },
     { id: "SOPS-TECH-01", audience: "Tech-Centric", dimension: "Security Headers", devices: "All", testFile: "securityProbe / vercel-headers", criteria: "Validate HSTS presence and track remediation of CSP, X-Frame-Options, nosniff, and Referrer-Policy." },
