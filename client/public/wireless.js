@@ -3,12 +3,14 @@ const show = (id, visible) => { el(id).hidden = !visible; };
 const status = text => { el('status').textContent = text; };
 const fragment = new URLSearchParams(location.hash.slice(1));
 history.replaceState(null, '', location.pathname);
+let operatorKey = "";
 let session, command, timer, operator = false, busy = false, generation = 0;
 const groups = ['setup','incoming','sharing','operator','decision','result','resume','revoke'];
 function clear() {
   generation++;
   clearTimeout(timer);
   session = command = null;
+  el('clock').textContent = '';
   groups.forEach(id => show(id, false));
   for (const id of ['launch','invite']) el(id).removeAttribute('href');
   el('qr').removeAttribute('src');
@@ -20,17 +22,21 @@ async function api(operation, fields = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
+    const previous = session;
     const res = await fetch('/api/browser-relay', { method:'POST', cache:'no-store',
-      signal:controller.signal, headers:{'Content-Type':'application/json'},
+      keepalive:operation === 'opened', signal:controller.signal, headers:{'Content-Type':'application/json'},
       body:JSON.stringify({ operation, ...session, ...fields }) });
     const value = await res.json();
-    if (res.status === 410) { clear(); throw Error('Session expired or ended.'); }
+    if (res.status === 410) { if (session === previous) clear(); throw Error('Session expired or ended.'); }
     if (!res.ok) throw Error(value.error || 'Request failed.');
     return value;
   } finally { clearTimeout(timeout); }
 }
 function render(state) {
   command = state.command;
+  const remaining = Math.max(0, Math.ceil((state.expires - Date.now()) / 1000));
+  el('clock').textContent = 'Time left · ' + Math.floor(remaining/60) + 'm ' + remaining%60 + 's';
+  el('pass').disabled = !command?.linkTapped;
   const stage = command?.state;
   show('sharing', operator && !state.paired);
   if (state.paired) {
@@ -45,7 +51,7 @@ function render(state) {
   el('target').textContent = command ? command.url : '';
   if (!operator && stage === 'running') el('launch').href = command.url;
   else el('launch').removeAttribute('href');
-  status(({pending:operator?'Waiting for approval…':'New test request',running:operator?'Approved. Waiting for the result.':'Approved. Open the app below.',
+  status(({pending:operator?'Waiting for approval…':'New test request',running:operator?(command.linkTapped?'App link tapped. Waiting for the result.':'Approved. Waiting for the app link.'):'Approved. Open the app below.',
     declined:'Request declined.',expired:'Request expired.',done:command?.ok?'Passed · reported by phone':'Failed · reported by phone'})[stage]
     || (!state.paired?'Waiting for a phone…':operator?'Phone paired. Choose an app.':'Paired. Waiting for a test…'));
 }
@@ -80,13 +86,19 @@ function action(id, work) {
       if (!session) status('Request stopped.');
     } finally {
       buttons.forEach(b => b.disabled = false);
+      el('pass').disabled = !command?.linkTapped;
       busy = false;
       if (session) await poll();
     }
   };
 }
 action('create', async () => {
-  const value = await api('create',{admission:el('admission').value});
+  const admission = operatorKey || el('admission').value;
+  const value = await api('create',{admission});
+  operatorKey = admission;
+  el('admission').parentElement.hidden = true;
+  el('hint').textContent = 'This tab can create another invitation. Closing or refreshing it clears the key.';
+  show('forget',true);
   el('admission').value = '';
   operator = true;
   el('copy').textContent = 'Copy invitation';
@@ -97,6 +109,18 @@ action('create', async () => {
     el('qr').src = value.qr;
     show('qr',true);
   }
+});
+el('forget').onclick = () => {
+  operatorKey = '';
+  location.reload();
+};
+el('launch').addEventListener('click', async () => {
+  if (!session || !command || command.linkTapped || busy) return;
+  const current = command;
+  try {
+    await api('opened', {commandId:current.id});
+    if (session && command?.id === current.id) await poll();
+  } catch (error) { el('error').textContent = error.message; }
 });
 action('join', async () => {
   const id = fragment.get('id');

@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { getAppById } from "./appsRegistry.mjs";
 
-const lifetime = 600;
+const lifetime = 1800;
 const token = () => randomBytes(32).toString("base64url");
 const valid = value => typeof value === "string" && /^[\w-]{43}$/.test(value);
 const digest = value => createHash("sha256").update(value).digest("hex");
@@ -123,7 +123,7 @@ export function registerBrowserRelay(app, options = {}) {
         if (body.action !== "launch" || !target?.liveUrl?.startsWith("https://") || body.url !== undefined)
           return fail(400, "Select a registered HTTPS app.");
         state.command = { id: token(), action: "launch", appId: body.appId, url: new URL(target.liveUrl).href,
-          state: "pending", deadline: Math.min(state.expires, now() + 60000) };
+          state: "pending", deadline: Math.min(state.expires, now() + 180000) };
         return await commit();
       }
       if (!owner) return fail(403, "Phone owner approval required.");
@@ -131,7 +131,9 @@ export function registerBrowserRelay(app, options = {}) {
       if (operation === "claim" && command.state === "pending" && typeof body.approve === "boolean") {
         command.state = body.approve ? "running" : "declined";
         command.deadline = state.expires;
-      } else if (operation === "finish" && command.state === "running" && typeof body.ok === "boolean") {
+      } else if (operation === "opened" && command.state === "running" && !command.linkTapped) {
+        command.linkTapped = true;
+      } else if (operation === "finish" && command.state === "running" && typeof body.ok === "boolean" && (!body.ok || command.linkTapped)) {
         command.state = "done";
         command.ok = body.ok;
       } else return fail(409, "This action is unavailable.");

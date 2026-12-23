@@ -54,13 +54,17 @@ test("wireless test needs admission, a single-use invitation and approval on eac
   await send("claim", { ...phone, commandId: command.id, approve: false });
   assert.equal((await send("poll", desk)).command.state, "declined");
   await send("request", request);
-  advance(61000);
+  advance(181000);
   assert.equal((await send("poll", phone)).command.state, "expired");
   for (const ok of [true, false]) {
     await send("request", request);
     const commandId = (await send("poll", phone)).command.id;
     await send("claim", { ...phone, commandId, approve: true });
     await send("claim", { ...phone, commandId, approve: true }, 409);
+    await send("finish", { ...phone, commandId, ok: true }, 409);
+    await send("opened", { ...desk, commandId }, 403);
+    await send("opened", { ...phone, commandId });
+    assert.equal((await send("poll", desk)).command.linkTapped, true);
     await send("finish", { ...desk, commandId, ok }, 403);
     await send("finish", { ...phone, commandId, ok });
     assert.equal((await send("poll", desk)).command.ok, ok);
@@ -70,10 +74,12 @@ test("wireless test needs admission, a single-use invitation and approval on eac
   await send("poll", phone, 410);
 });
 
-test("sessions expire after ten minutes and Vercel cannot use process-local memory", async t => {
+test("sessions expire after thirty minutes and Vercel cannot use process-local memory", async t => {
   const { send, advance } = await start(t);
   const { id, operator } = await send("create", { admission }, 201);
   advance(600000);
+  await send("poll", { id, secret: operator });
+  advance(1200000);
   await send("poll", { id, secret: operator }, 410);
   const hosted = await start(t, { VERCEL: "1" });
   await hosted.send("create", { admission }, 503);
