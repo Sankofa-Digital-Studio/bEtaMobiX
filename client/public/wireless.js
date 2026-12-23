@@ -51,7 +51,7 @@ function render(state) {
   el('target').textContent = command ? command.url : '';
   if (!operator && stage === 'running') el('launch').href = command.url;
   else el('launch').removeAttribute('href');
-  status(({pending:operator?'Waiting for approval…':'New test request',running:operator?(command.linkTapped?'App link tapped. Waiting for the result.':'Approved. Waiting for the app link.'):'Approved. Open the app below.',
+  status(({pending:operator?'Waiting for approval…':'New test request',running:operator?(command?.linkTapped?'App link tapped. Waiting for the result.':'Approved. Waiting for the app link.'):'Approved. Open the app below.',
     declined:'Request declined.',expired:'Request expired.',done:command?.ok?'Passed · reported by phone':'Failed · reported by phone'})[stage]
     || (!state.paired?'Waiting for a phone…':operator?'Phone paired. Choose an app.':'Paired. Waiting for a test…'));
 }
