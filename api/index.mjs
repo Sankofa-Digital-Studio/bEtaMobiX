@@ -1,3 +1,4 @@
+import { registerBrowserRelay } from "../server/browserRelay.mjs";
 import { registerUsbRelay } from "../server/usbRelay.mjs";
 import { createStudioApp } from "../server/createStudioApp.mjs";
 import { runCloudVerificationProbe } from "../server/liveVerificationProbe.mjs";
@@ -101,5 +102,6 @@ const app = createStudioApp({
 });
 
 registerUsbRelay(app);
+registerBrowserRelay(app);
 
 export default app;

@@ -12,6 +12,7 @@ import {
   resolveAppAuditPayload,
   validateTargetUrl,
 } from "./appsRegistry.mjs";
+import { registerBrowserRelay } from "./browserRelay.mjs";
 import { registerUsbRelay } from "./usbRelay.mjs";
 import { createStudioApp } from "./createStudioApp.mjs";
 import { runCloudVerificationProbe } from "./liveVerificationProbe.mjs";
@@ -937,6 +938,7 @@ const app = createStudioApp({
 });
 
 registerUsbRelay(app);
+registerBrowserRelay(app);
 
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR));
