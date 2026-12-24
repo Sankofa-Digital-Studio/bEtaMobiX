@@ -63,6 +63,34 @@ Open `http://127.0.0.1:4170` locally or scan the LAN / tunnel QR code shown unde
 
 ---
 
+## Reproduce the Studio evidence checks
+
+Use Node 22 in an isolated checkout with no phones attached. Use the current lockfile. In the first terminal run
+
+```sh
+npm ci
+npx cypress install
+npm test
+npm run build
+npm start
+```
+
+Wait for http://127.0.0.1:4170 then run the following from the same directory in a second terminal.
+
+```sh
+npx cypress run --e2e
+npx cypress run --component
+node scripts/check-evidence-runner.mjs
+```
+
+Stop at the first nonzero exit and retain the failing spec, viewport, timestamp and commit. Stop the local server with Ctrl+C when finished. No Cypress Cloud key or recording flag is needed.
+
+- [Node checks](server/tests) cover the evidence rules, including stale, malformed, missing and ambiguous captures. A failed runner cannot pass on screenshots alone.
+- [Studio checks](.github/workflows/cypress.yml) exercise navigation with a stubbed target and component states including consent. They do not establish a hosted learner outcome.
+- [The isolated runner](scripts/check-evidence-runner.mjs) uses synthetic loopback content and checks eight captures across 360×800 and 390×844. These are simulated viewports. Record physical Android and iPhone results separately with OS, browser, build, interruption and recovery evidence.
+
+For a review, link both Actions runs for the same commit and record pass, fail or untested for each group. [Issue #6](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/issues/6) tracks the workflow.
+
 ## Governance & Documentation
 
 - [Architecture Overview](docs/ARCHITECTURE.md)
@@ -72,3 +100,13 @@ Open `http://127.0.0.1:4170` locally or scan the LAN / tunnel QR code shown unde
 - [Support & Troubleshooting](SUPPORT.md)
 - [Changelog](CHANGELOG.md)
 - [MIT License](LICENSE)
+
+## Run the 1.4 review build independently
+
+Use Node 22 and the checked-in lockfile. Run `npm ci`, `npm test`, `npm run build` and `npm start`. Bind HOST to 127.0.0.1 for loopback-only use. GET /api/studio/info should return the manifest version and local-host or vercel-cloud. Verify the cloud build separately on the preview.
+
+Local ComputeLab source tests require a trusted checkout. Set COMPUTELAB_ROOT to its absolute directory before starting Studio and install that checkout's dependencies separately. Without that setting, local checkout tests are unavailable. The synthetic evidence runner and hosted practice handoff work independently. Do not set a workstation path on Vercel.
+
+Keep local server/data backups private. The hosted adapter uses temporary memory and browser storage. Neither Git nor deployments provide a backup of browser profiles. Use the report export controls before clearing site data. The offline shell requires connectivity to restore app data. Reconnect and select Retry.
+
+The review build includes PR #7's evidence checks and main's wireless QA work. For a release, require passing build and Cypress jobs on the same commit, verify the preview version, preserve prior notices and obtain separate approval for production and tagging.

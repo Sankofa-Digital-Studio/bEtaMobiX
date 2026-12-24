@@ -4,6 +4,8 @@
 
 | Version | Supported | Runtime Modes |
 | :--- | :--- | :--- |
+| `1.4.0-rc.1` | Candidate for testing only | Local Host + Vercel Serverless Cloud |
+| `1.3.x` | Deployed baseline, support policy pending | Local Host + ADB & Vercel Serverless Cloud |
 | `1.2.x` | Yes | Local Host + ADB & Vercel Serverless Cloud |
 | `1.1.x` | Security fixes only | Local Host + ADB |
 | `< 1.1.0` | No | Unsupported |

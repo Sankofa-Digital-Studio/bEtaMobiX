@@ -1,3 +1,4 @@
+import { studioVersion } from "../server/studioVersion.mjs";
 import { registerBrowserRelay } from "../server/browserRelay.mjs";
 import { registerUsbRelay } from "../server/usbRelay.mjs";
 import { createStudioApp } from "../server/createStudioApp.mjs";
@@ -45,7 +46,7 @@ const app = createStudioApp({
     return {
       runtimeMode: "vercel-cloud",
       studioName: "_bEtaMobiX Studio (Cloud)",
-      version: "1.3.0",
+      version: studioVersion,
       port: 443,
       previewPort: 443,
       localUrl: origin,

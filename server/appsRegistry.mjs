@@ -1,6 +1,9 @@
+import { resolve } from "node:path";
 import { SANKOFA_COMPUTELAB_AUDIT, SENATLA_OPS_QA_AUDIT, UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
 
 export const DEFAULT_APP_ID = "umk-commercial";
+
+const computeLabRoot = process.env.COMPUTELAB_ROOT?.trim() ? resolve(process.env.COMPUTELAB_ROOT.trim()) : null;
 
 const UMK_MANIFEST_FORBIDDEN_TOKENS = [
   "covert_sos",
@@ -87,13 +90,15 @@ export const APPS_REGISTRY = [
     auditState: "AUDITED",
     category: "EdTech PWA",
     liveUrl: "https://nated-compu-lab.vercel.app/",
+    evidencePreviewUrl: "https://nated-compu-lab-git-fix-learner-recovery-1222-sanfoka-digital.vercel.app/",
     previewUrls: [
+      "https://nated-compu-lab-git-preview-sanfoka-digital.vercel.app/",
       "https://nated-compu-lab-git-fix-cl-01-pilot-claims-sanfoka-digital.vercel.app/",
       "https://sankofa-computelab-git-fix-cl-01-4261a1-ohhttooexcivs-projects.vercel.app/",
     ],
     localPreviewUrl: null,
-    repoPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
-    webPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
+    repoPath: computeLabRoot,
+    webPath: computeLabRoot,
     branch: "main",
     routes: [
       { id: "overview", label: "Overview", path: "/#overview" },
@@ -204,7 +209,7 @@ export const APPS_REGISTRY = [
 const APP_MAP = new Map(APPS_REGISTRY.map((app) => [app.id, app]));
 const HOST_APP_MAP = new Map(
   APPS_REGISTRY.flatMap((app) =>
-    [app.liveUrl, ...(app.previewUrls ?? [])].map((url) => [new URL(url).hostname.toLowerCase(), app])
+    [app.liveUrl, app.evidencePreviewUrl, ...(app.previewUrls ?? [])].filter(Boolean).map((url) => [new URL(url).hostname.toLowerCase(), app])
   )
 );
 
@@ -230,6 +235,7 @@ export function listAppSummaries() {
     liveUrl: app.liveUrl,
     url: app.liveUrl,
     localPreviewUrl: app.localPreviewUrl,
+    evidencePreviewUrl: app.evidencePreviewUrl,
     routes: app.routes,
     quickRoutes: app.quickRoutes,
     suites: app.suites,

@@ -1,3 +1,5 @@
+import { studioVersion } from "./studioVersion.mjs";
+import { runStudioEvidence } from "./studioEvidence.mjs";
 import express from "express";
 import http from "node:http";
 import fs from "node:fs";
@@ -26,8 +28,8 @@ import {
   scanConnectedDevices,
 } from "./deviceBridge.mjs";
 import {
-  buildEvidenceCaptureCypressSpec,
-  collectTestModeEvidence,
+
+  completeEvidence,
   getLogicBlocksForApp,
 } from "./evidenceEngine.mjs";
 import {
@@ -385,7 +387,9 @@ async function executeRun(run, appProfile) {
     broadcast({ type: "run_log", runId: run.id, appId: run.appId, line });
   };
 
-  if (!appProfile?.webPath || !fs.existsSync(appProfile.webPath)) {
+  const externalCheckout = run.suites.some(s => s !== "test-mode-evidence") ||
+    ["127.0.0.1", "localhost"].includes(new URL(run.targetUrl).hostname);
+  if (externalCheckout && (!appProfile?.webPath || !fs.existsSync(appProfile.webPath))) {
     pushLog(
       `[bEtaMobiX] ${appProfile?.name || run.appId} is staged without a configured local workspace checkout (webPath). Use Cloud Live Probe or register its local webPath in server/appsRegistry.mjs.`
     );
@@ -430,11 +434,13 @@ async function executeRun(run, appProfile) {
     if (suite === "test-mode-evidence") {
       const blocks = getLogicBlocksForApp(appProfile.id);
       if (blocks.length === 0) {
-        pushLog(`[bEtaMobiX] No Test Mode logic blocks registered yet for ${appProfile.id}; skipping screenshot gallery.`);
+        pushLog(`[bEtaMobiX] No Test Mode logic blocks registered yet for ${appProfile.id}; cannot verify screenshot gallery.`);
+        anyFailed = true;
+        run.results.push({ suite, status: "FAILED", passed: 0, failed: 1, durationMs: 0 });
         continue;
       }
 
-      pushLog(`[bEtaMobiX] Test Mode ON: capturing Before/After screenshots across Android (360×800) & iPhone (390×844) for ${blocks.length} logic blocks...`);
+      pushLog(`[bEtaMobiX] Test Mode ON: capturing simulated viewports (360×800 and 390×844) for ${blocks.length} logic blocks...`);
       let previewProc = null;
       const useLocalPreview =
         run.targetUrl.includes("127.0.0.1:4173") || run.targetUrl.includes("localhost:4173");
@@ -447,89 +453,29 @@ async function executeRun(run, appProfile) {
         await new Promise((r) => setTimeout(r, 2500));
       }
 
-      const safeRunId = String(run.id).replace(/[^a-zA-Z0-9_-]/g, "_");
-      const tempSpecName = `__betamobix_evidence_${safeRunId}.cy.ts`;
-      const tempSpecPath = path.join(webPath, "cypress", "e2e", tempSpecName);
-      const specCode = buildEvidenceCaptureCypressSpec({ runId: run.id, appId: appProfile.id, blocks });
-
-      let res = { exitCode: 1, durationMs: 0, output: "" };
+      let res, gallery;
       try {
-        fs.writeFileSync(tempSpecPath, specCode, "utf-8");
-        res = await spawnAsync(
-          process.execPath,
-          [cypressCli(webPath), "run", "--spec", `cypress/e2e/${tempSpecName}`, "--config", `baseUrl=${run.targetUrl}`],
-          webPath,
-          pushLog
-        );
-      } finally {
-        try {
-          if (fs.existsSync(tempSpecPath)) fs.unlinkSync(tempSpecPath);
-        } catch {
-          /* ignore cleanup */
-        }
-        if (previewProc) {
-          try {
-            spawn("taskkill", ["/pid", String(previewProc.pid), "/T", "/F"], { windowsHide: true });
-          } catch {
-            previewProc.kill();
-          }
-        }
-      }
-
-      // Also attempt simultaneous physical Android + iOS hardware screenshot capture if attached
-      const runEvDir = path.join(EVIDENCE_DIR, safeRunId);
-      let remoteAndroidSnap = null;
-      if (run.targetMode === "remote-webusb" && run.deviceSerial && remoteDevices.has(run.deviceSerial)) {
-        pushLog(`[bEtaMobiX][Remote WebUSB] Launching ${run.targetUrl} on remote user's USB phone (${run.deviceSerial})...`);
-        await dispatchRemoteDeviceCommand(run.deviceSerial, "launch_url", { url: run.targetUrl });
-        await new Promise((r) => setTimeout(r, 1500));
-        remoteAndroidSnap = await dispatchRemoteDeviceCommand(run.deviceSerial, "screencap", {
-          runId: safeRunId,
-          fileName: "physical-android.png",
+        const capture = await runStudioEvidence({
+          runId:run.id, appId:appProfile.id, blocks, targetUrl:run.targetUrl,
+          evidenceStoreDir:EVIDENCE_DIR, execute:spawnAsync, log:pushLog,
         });
+        res = capture.result;
+        gallery = capture.gallery;
+      } finally {
+        if (previewProc) {
+          if (process.platform === "win32") {
+            spawn("taskkill", ["/pid", String(previewProc.pid), "/T", "/F"], {windowsHide:true});
+          } else previewProc.kill();
+        }
       }
-
-      const phys = await captureDualPhysicalScreenshots({
-        androidSerial: run.targetMode === "remote-webusb" ? undefined : run.deviceSerial || undefined,
-        outDir: runEvDir,
-        prefix: "physical",
-      });
-      if (phys.scan?.ios?.devices?.length) {
-        const iosNames = phys.scan.ios.devices.map((d) => d.model || d.udid).join(", ");
-        pushLog(`[bEtaMobiX][iOS] Physical iOS device active: ${iosNames} (${phys.scan.ios.tool})`);
-      }
-      const androidResult = remoteAndroidSnap || (
-        phys.android.ok
-          ? { ok: true, url: `/api/evidence/${safeRunId}/physical-android.png`, bytes: phys.android.bytes }
-          : { ok: false, error: phys.android.error }
-      );
-      run.physicalSnapshots = {
-        capturedAt: new Date().toISOString(),
-        android: androidResult,
-        ios: phys.ios.ok
-          ? { ok: true, url: `/api/evidence/${safeRunId}/physical-ios.png`, bytes: phys.ios.bytes, tool: phys.ios.tool }
-          : { ok: false, error: phys.ios.error },
-      };
-      pushLog(
-        `[bEtaMobiX] Physical Device Snapshots -> Android: ${androidResult.ok ? "CAPTURED" : androidResult.error} | iOS: ${phys.ios.ok ? "CAPTURED" : phys.ios.error}`
-      );
-
-      const gallery = collectTestModeEvidence({
-        runId: run.id,
-        appId: appProfile.id,
-        webPath,
-        evidenceStoreDir: EVIDENCE_DIR,
-        cypressPassed: res.exitCode === 0,
-        cypressOutput: res.output,
-      });
       run.evidenceGallery = gallery;
-
+      pushLog("[bEtaMobiX] Simulated viewports only. Request physical captures separately in Device Lab.");
       const passCount = gallery.filter((g) => g.verdict === "PASS").length;
       const failCount = gallery.filter((g) => g.verdict !== "PASS").length;
-      const passed = res.exitCode === 0 && failCount === 0;
+      const passed = res.exitCode === 0 && completeEvidence(gallery, blocks);
       if (!passed) anyFailed = true;
       run.results.push({
-        suite: "test-mode-evidence (android + ios)",
+        suite: "test-mode-evidence (simulated viewports)",
         status: passed ? "PASSED" : "FAILED",
         passed: passCount,
         failed: failCount,
@@ -715,13 +661,14 @@ async function executeCustomRun(run, customTest, appProfile) {
 const app = createStudioApp({
   runtimeMode: "local-host",
   getStudioInfo(req) {
-    const lan = getLanAddresses();
+    // A loopback-only listener cannot be reached over a LAN.
+    const lan = HOST === "127.0.0.1" ? [] : getLanAddresses();
     const primaryLan = lan[0]?.address || "127.0.0.1";
     const reqHost = (req.headers.host || `127.0.0.1:${PORT}`).split(":")[0];
     return {
       runtimeMode: "local-host",
       studioName: "_bEtaMobiX Studio",
-      version: "1.3.0",
+      version: studioVersion,
       port: PORT,
       previewPort: PREVIEW_PORT,
       localUrl: `http://127.0.0.1:${PORT}`,
@@ -758,6 +705,10 @@ const app = createStudioApp({
       persistRunReports(run);
       broadcast({ type: "run_complete", run });
       return { run, statusCode: 200 };
+    }
+    if (run.testMode) {
+      const issue = await getCypressSetupIssue(ROOT_DIR);
+      if (issue) return { error:issue, statusCode:422 };
     }
     if (run.targetMode === "adb") {
       const issues = await getAdbSetupIssues(run, appProfile.webPath);
