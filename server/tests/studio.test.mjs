@@ -63,28 +63,49 @@ function makeSampleRun() {
   };
 }
 
-test("appsRegistry stages all 4 Sankofa PWAs and enforces URL allowlist", () => {
+test("appsRegistry stages all 8 Sankofa PWAs and enforces URL allowlist", () => {
   const summaries = listAppSummaries();
   const ids = summaries.map((a) => a.id);
+  const stagedIds = new Set([
+    "bridge5",
+    "sankofa-aplus-mastery",
+    "sankofa-water-pwa",
+    "well-of-christ",
+    "career-bud",
+  ]);
   assert.deepEqual(ids, [
     "umk-commercial",
     "senatla-ops-qa",
     "sankofa-computelab",
     "bridge5",
+    "sankofa-aplus-mastery",
+    "sankofa-water-pwa",
+    "well-of-christ",
+    "career-bud",
   ]);
   for (const id of ids) {
     const app = getAppById(id);
-    if (id === "bridge5") {
+    if (stagedIds.has(id)) {
       assert.equal(app.webPath, null);
       assert.equal(app.auditState, "STAGED");
+      assert.equal(app.audit, null);
     } else {
       assert.ok(app.webPath, `${id} should have a local webPath staged`);
+      assert.equal(app.auditState, "AUDITED");
+      assert.ok(getLogicBlocksForApp(id).length > 0, `${id} should have Test Mode logic blocks`);
     }
-    if (id !== "bridge5") assert.ok(getLogicBlocksForApp(id).length > 0, `${id} should have Test Mode logic blocks`);
+  }
+
+  for (const id of ["sankofa-aplus-mastery", "sankofa-water-pwa", "well-of-christ", "career-bud"]) {
+    assert.ok(getLogicBlocksForApp(id).length > 0, `${id} should have smoke Test Mode logic blocks`);
   }
 
   assert.equal(validateTargetUrl("https://umk-commercial.vercel.app/", "vercel-cloud").ok, true);
   assert.equal(validateTargetUrl("https://nqf-system-pilot.vercel.app/", "vercel-cloud").app?.id, "bridge5");
+  assert.equal(validateTargetUrl("https://sankofa-aplus-mastery.vercel.app/", "vercel-cloud").app?.id, "sankofa-aplus-mastery");
+  assert.equal(validateTargetUrl("https://sankofa-water-pwa-omega.vercel.app/", "vercel-cloud").app?.id, "sankofa-water-pwa");
+  assert.equal(validateTargetUrl("https://well-of-christ.vercel.app/", "vercel-cloud").app?.id, "well-of-christ");
+  assert.equal(validateTargetUrl("https://career-bud.vercel.app/", "vercel-cloud").app?.id, "career-bud");
   assert.equal(validateTargetUrl("https://evil.example.com/", "vercel-cloud").ok, false);
   assert.equal(validateTargetUrl("http://127.0.0.1:4173/", "local-host").ok, true);
 

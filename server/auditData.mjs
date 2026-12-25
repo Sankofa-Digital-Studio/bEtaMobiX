@@ -184,9 +184,9 @@ export const SENATLA_OPS_QA_AUDIT = {
   client: "Sankofa Digital",
   liveUrl: "https://senatla-ops-uat.vercel.app/",
   localPreviewUrl: null,
-  repoPath: null,
-  webPath: null,
-  branch: null,
+  repoPath: "C:\\Users\\thoso\\Sankofa_mvp\\senatla-ops-internal-automation-solution",
+  webPath: "C:\\Users\\thoso\\Sankofa_mvp\\senatla-ops-internal-automation-solution",
+  branch: "main",
   summaryKpis: [
     {
       id: "security-headers",
@@ -240,7 +240,7 @@ export const SENATLA_OPS_QA_AUDIT = {
       after: 90,
       unit: "/100",
       evidence:
-        "Ingested into _bEtaMobiX registry with live HTTP/security/routing/PWA/a11y suite probes and 8 cross-device UAT acceptance criteria.",
+        "Ingested into _bEtaMobiX registry with live HTTP/security/routing/PWA/a11y suite probes and 23 cross-device UAT acceptance criteria (BR01–BR15 + 8 SOPS checks).",
     },
   ],
   personas: [

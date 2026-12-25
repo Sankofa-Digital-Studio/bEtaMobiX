@@ -28,6 +28,26 @@ const tasks: Record<string, {title:string; step:string; expected:string}> = {
     title: "Find the PowerCalc amount controls",
     step: "Open the calculator and locate the amount options. Do not submit a transaction or enable location.",
     expected: "The calculator and amount controls are readable and easy to reach."
+  },
+  "sankofa-aplus-mastery": {
+    title: "Open the A+ Mastery study site",
+    step: "Open the start page and locate the main study or documentation navigation. Stop before signing in.",
+    expected: "The page loads cleanly and study navigation is readable on mobile without horizontal scrolling."
+  },
+  "sankofa-water-pwa": {
+    title: "Open the Matjhabeng Water PWA home",
+    step: "Open the start page and locate water monitoring or incident response actions. Do not submit a live report.",
+    expected: "The home screen loads cleanly with readable controls on mobile."
+  },
+  "well-of-christ": {
+    title: "Open the Well of Christ Reading Room",
+    step: "Open the start page and check the devotional reading navigation. Do not open protected leadership controls.",
+    expected: "The reading room loads cleanly and is easy to browse on mobile."
+  },
+  "career-bud": {
+    title: "Open Career Bud home",
+    step: "Open the start page and inspect the main navigation and commitments view. Do not submit personal details.",
+    expected: "The home page loads cleanly and is readable on mobile without horizontal scrolling."
   }
 };
 export const taskFor = (id:string) => tasks[id] ?? {title:"Check the start page",step:"Open the app.",expected:"The start page is readable."};
