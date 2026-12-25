@@ -108,6 +108,7 @@ export const TestRunnerView: React.FC<Props> = ({
 
   useEffect(() => {
     setSelectedSuites(defaultSuiteIds.length ? defaultSuiteIds : allowedSuites.map((s) => s.id));
+    setTargetMode("emulated");
     setTestMode(audit.appId === "umk-commercial" && hasLocalPreview);
     setErrorMsg(null);
   }, [audit.appId, allowedSuites, defaultSuiteIds, hasLocalPreview]);
@@ -117,7 +118,10 @@ export const TestRunnerView: React.FC<Props> = ({
     if (targetContext?.scenario) setScenario(targetContext.scenario);
   }, [targetContext?.deviceProfile, targetContext?.scenario]);
 
+  const evidencePreview = !isCloud ? activeApp?.evidencePreviewUrl : undefined;
+  const evidenceOnly = Boolean(testMode && evidencePreview);
   const effectiveTargetUrl =
+    (evidenceOnly && evidencePreview) ||
     targetContext?.targetUrl ||
     (isCloud || !hasLocalPreview
       ? audit.liveUrl
@@ -141,7 +145,7 @@ export const TestRunnerView: React.FC<Props> = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           appId: audit.appId,
-          suites: selectedSuites,
+          suites: evidenceOnly ? [] : selectedSuites,
           testMode,
           interactivePause,
           deviceProfile,
@@ -295,7 +299,7 @@ export const TestRunnerView: React.FC<Props> = ({
         <div>
           <h2 className="text-base font-bold text-white">Run checks</h2>
           <p className="text-xs text-slate-400 mt-1">
-            {useWebsiteChecks
+            {evidenceOnly ? "Run the sample-work preview in two simulated viewports." : useWebsiteChecks
               ? `Check how the published site for ${audit.appName} responds. These checks use web requests.`
               : `Run selected checks for ${audit.appName} using the app workspace on this computer.`}
           </p>
@@ -303,10 +307,10 @@ export const TestRunnerView: React.FC<Props> = ({
 
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200 font-mono space-y-0.5">
           <div>
-            Page to check ({useWebsiteChecks ? "published website" : "app workspace"}):{" "}
+            Page to check ({evidenceOnly ? "practice preview" : useWebsiteChecks ? "published website" : "app workspace"}):{" "}
             <span className="text-white break-all">{effectiveTargetUrl}</span>
           </div>
-          {targetContext && (
+          {targetContext && !evidenceOnly && (
             <div className="text-cyan-300">
               From your preview ({targetContext.deviceProfile.toUpperCase()} · {targetContext.routePath})
             </div>
@@ -325,7 +329,8 @@ export const TestRunnerView: React.FC<Props> = ({
               >
                 <input
                   type="checkbox"
-                  checked={selectedSuites.includes(s.id)}
+                  disabled={evidenceOnly}
+                  checked={!evidenceOnly && selectedSuites.includes(s.id)}
                   onChange={() => toggleSuite(s.id)}
                   className="rounded border-slate-600 bg-slate-900 text-cyan-500"
                 />
@@ -364,6 +369,7 @@ export const TestRunnerView: React.FC<Props> = ({
               </label>
               <select
                 id="runner-exec-mode"
+                disabled={testMode}
                 value={targetMode}
                 onChange={(e) =>
                   setTargetMode(e.target.value as "emulated" | "adb" | "ios" | "remote-webusb")
@@ -420,19 +426,21 @@ export const TestRunnerView: React.FC<Props> = ({
             <input
               type="checkbox"
               checked={testMode}
-              disabled={!hasLocalPreview}
+              disabled={(!hasLocalPreview && !evidencePreview) || targetMode !== "emulated"}
               onChange={(e) => setTestMode(e.target.checked)}
               className="mt-0.5 rounded border-slate-600 bg-slate-900 text-cyan-500"
             />
             <div className="space-y-0.5 text-xs">
               <div className="flex items-center gap-1.5 font-bold text-cyan-200">
                 <Camera className="w-3.5 h-3.5" />
-                <span>Test Mode: Dual-Device Before/After Gallery</span>
+                <span>Test Mode · two simulated viewports</span>
               </div>
               <p className="text-[11px] text-slate-300 leading-relaxed">
-                {hasLocalPreview
-                  ? "Captures Android (360×800) + iPhone (390×844) before/after screenshots for every logic block + connected physical devices, and embeds the gallery in the _bEtaMobiX report."
-                  : "Requires local workstation runtime (`npm start`) with a registered local webPath."}
+                {evidencePreview
+                  ? "Run only the disclosure and quiz scenarios on the ComputeLab practice preview. These use a clean browser with no attached devices. Turn off to return to the selected page and checks."
+                  : hasLocalPreview
+                    ? "Capture 360×800 and 390×844 browser views. Physical captures require a separate request in Device Lab."
+                    : "Start Studio locally with a registered preview to collect screenshots."}
               </p>
             </div>
           </label>
@@ -762,7 +770,7 @@ export const TestRunnerView: React.FC<Props> = ({
                     <div id={"gallery-" + run.id} className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-4">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="font-bold text-cyan-300">
-                          Test Mode Dual-Device Evidence Gallery ({filteredGallery.length})
+                          Simulated viewport evidence ({filteredGallery.length})
                         </div>
                         <div className="flex items-center gap-1.5">
                           {(["all", "android", "ios"] as const).map((f) => (

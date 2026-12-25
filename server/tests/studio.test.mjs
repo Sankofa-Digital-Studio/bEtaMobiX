@@ -214,6 +214,13 @@ test("createStudioApp exposes comment, pause/resume/abort, interactive cypress, 
     });
     const target = { appId: "senatla-ops-qa", suites: ["routing"], targetMode: "cloud-probe" };
     const manifest = "https://senatla-ops-uat.vercel.app/manifest.webmanifest?download=1";
+    const cloudImages = await postJson("/api/runs/execute", {...target, testMode:true});
+    assert.equal(cloudImages.status,422);
+    assert.match((await cloudImages.json()).error,/local Studio/);
+    const wrongPreview = await postJson("/api/runs/execute", {
+      appId:"sankofa-computelab", targetUrl:"https://nated-compu-lab.vercel.app/", testMode:true, suites:[],
+    });
+    assert.equal(wrongPreview.status,422);
     const manifestRun = await postJson("/api/runs/execute", { ...target, targetUrl: manifest });
     assert.equal(manifestRun.status, 422);
     assert.match((await manifestRun.json()).error, /Choose a web page/);

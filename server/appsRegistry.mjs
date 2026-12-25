@@ -87,7 +87,9 @@ export const APPS_REGISTRY = [
     auditState: "AUDITED",
     category: "EdTech PWA",
     liveUrl: "https://nated-compu-lab.vercel.app/",
+    evidencePreviewUrl: "https://nated-compu-lab-git-fix-learner-recovery-1222-sanfoka-digital.vercel.app/",
     previewUrls: [
+      "https://nated-compu-lab-git-preview-sanfoka-digital.vercel.app/",
       "https://nated-compu-lab-git-fix-cl-01-pilot-claims-sanfoka-digital.vercel.app/",
       "https://sankofa-computelab-git-fix-cl-01-4261a1-ohhttooexcivs-projects.vercel.app/",
     ],
@@ -324,7 +326,7 @@ export const APPS_REGISTRY = [
 const APP_MAP = new Map(APPS_REGISTRY.map((app) => [app.id, app]));
 const HOST_APP_MAP = new Map(
   APPS_REGISTRY.flatMap((app) =>
-    [app.liveUrl, ...(app.previewUrls ?? [])].map((url) => [new URL(url).hostname.toLowerCase(), app])
+    [app.liveUrl, app.evidencePreviewUrl, ...(app.previewUrls ?? [])].filter(Boolean).map((url) => [new URL(url).hostname.toLowerCase(), app])
   )
 );
 
@@ -350,6 +352,7 @@ export function listAppSummaries() {
     liveUrl: app.liveUrl,
     url: app.liveUrl,
     localPreviewUrl: app.localPreviewUrl,
+    evidencePreviewUrl: app.evidencePreviewUrl,
     routes: app.routes,
     quickRoutes: app.quickRoutes,
     suites: app.suites,

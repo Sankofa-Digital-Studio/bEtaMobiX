@@ -22,3 +22,7 @@ jobs:
           install: false
           start: npm start
           wait-on: http://127.0.0.1:4170
+      - name: Run consent and status component tests
+        run: npx cypress run --component
+      - name: Verify isolated screenshot collection on a synthetic loopback site
+        run: node scripts/check-evidence-runner.mjs
