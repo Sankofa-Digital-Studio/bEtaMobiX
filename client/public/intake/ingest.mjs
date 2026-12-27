@@ -1,0 +1,138 @@
+// Portable, static catalogue reader. Treat every field as untrusted plain text.
+// Never evaluate source, load reporters, dereference imports or follow XML entities.
+const MiB = 1024 * 1024;
+const clean = (s, max = 320) => typeof s === 'string'
+  ? s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,max) : '';
+function framework(path, text) {
+  const s = path + '\n' + text;
+  if (/playwright|@playwright\/test/i.test(s)) return 'Playwright';
+  if (/cypress|\.cy\.|\bcy\.(visit|get|mount)\(/i.test(s)) return 'Cypress';
+  if (/\bvitest\b/i.test(s)) return 'Vitest';
+  if (/\bjest\b/i.test(s)) return 'Jest';
+  if (/\bkarma\b/i.test(s)) return 'Karma';
+  if (/\bjasmine\b|@angular\/core\/testing/i.test(s)) return 'Jasmine';
+  if (/node:test/.test(s)) return 'node:test';
+  if (/\bmocha\b/i.test(s)) return 'Mocha';
+  if (/\.py$/i.test(path)) return /playwright/i.test(text) ? 'Playwright' : 'Python';
+  if (/\.feature$/i.test(path)) return 'Gherkin';
+  if (/\.java$/i.test(path)) return 'JUnit';
+  if (/\.go$/i.test(path)) return 'Go';
+  return 'JS globals';
+}
+function category(hint, fw, path, text='') {
+  const classify = s => /component|\.tsx$|\.jsx$|\bmount\(|TestBed/i.test(s) ? 'component'
+    : /e2e|end[- ]?to[- ]?end|\.cy\./i.test(s) ? 'e2e'
+    : /integration/i.test(s) ? 'integration' : /unit/i.test(s) ? 'unit' : '';
+  return classify(hint) || classify(path) || classify(text) ||
+    (/playwright|cypress|gherkin/i.test(fw) ? 'e2e' : 'unknown');
+}
+function* cases(path, text, warn) {
+  if (/\.json$/i.test(path)) {
+    const doc = JSON.parse(text);
+    const rows = Array.isArray(doc) ? doc : doc?.tests;
+    if (!Array.isArray(rows)) throw Error('Expected a tests array');
+    for (let row of rows) {
+      if (typeof row === 'string') row = {title:row};
+      yield {originalId:row?.id,title: row?.title ?? row?.name, framework: row?.framework ?? doc.framework ?? 'Manifest',
+        type: row?.type ?? doc.type, source: row?.source, steps: row?.steps, expected: row?.expected, status: row?.status};
+    }
+    return;
+  }
+  if (/\.xml$/i.test(path)) {
+    if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw Error('XML declarations with external resources are disabled');
+    if (typeof DOMParser === 'undefined') throw Error('JUnit XML requires a browser XML parser');
+    const doc = new DOMParser().parseFromString(text,'application/xml');
+    if (doc.querySelector('parsererror') || !['testsuite','testsuites'].includes(doc.documentElement.localName))
+      throw Error('Expected a JUnit testsuite or testsuites document');
+    for (const t of doc.getElementsByTagNameNS('*','testcase')) {
+      const name = t.getAttribute('name');
+      if (name) yield {title:[t.getAttribute('classname'), name].filter(Boolean).join(' › '),
+        framework:'JUnit XML',source:t.getAttribute('file'),
+        status:t.querySelector('failure,error') ? 'failed' : t.querySelector('skipped') ? 'skipped' : 'passed'};
+    }
+    return;
+  }
+  const fw = framework(path,text);
+  const type = category('',fw,path,text);
+  let pattern;
+  if (/\.feature$/i.test(path)) pattern = /^\s*Scenario(?: Outline| Template)?:[ \t]*(.+)$/gim;
+  else if (/\.py$/i.test(path)) pattern = /^[ \t]*(?:async\s+)?def\s+(test\w*)\s*\(/gm;
+  else if (/\.go$/i.test(path)) pattern = /^func\s+(Test\w+)\s*\(/gm;
+  else if (/\.java$/i.test(path)) pattern = /@(?:Parameterized)?Test\b[^{};]{0,250}?\bvoid\s+(\w+)\s*\(/g;
+  else if (/\.(?:[cm]?[jt]sx?)$/i.test(path)) {
+    // Static JS declarations only. Skip comments and quoted examples.
+    const tokens = text.matchAll(/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|[\w$]+|[^\s]/g);
+    const suites = [];
+    let depth=0, prev='', pending='', call='', stage=0, dynamic=0, modifier='';
+    for (const [t] of tokens) {
+      if (t.startsWith('//') || t.startsWith('/*')) continue;
+      if (t === '{') {
+        depth++;
+        if (pending) suites.push({depth,title:pending});
+        pending='';
+      } else if (t === '}') {
+        if (suites.at(-1)?.depth === depth) suites.pop();
+        depth--;
+      } else if (t === ';') pending='';
+      if (stage === 3) {
+        if (/^['"`]/.test(t) && !t.includes('${')) {
+          const title=t.slice(1,-1).replace(/\\(['"`\\])/g,'$1');
+          if (/describe|suite|context/.test(call)) pending=title;
+          else if (title) yield {title:[...suites.slice(-5).map(x=>x.title),title].join(' › '),framework:fw,type};
+        } else dynamic++;
+        stage=0;
+      } else if (stage === 2) {
+        modifier=t;
+        stage=/^(skip|only|todo|fixme|concurrent|serial|parallel|describe|each)$/.test(modifier) ? 1 : 0;
+        if (modifier==='describe') call='describe';
+      } else if (stage === 1) {
+        stage=t==='.' ? 2 : t==='(' ? 3 : 0;
+      } else if (prev!=='.' && /^(test|[fx]?it|[fx]?describe|context|suite|specify)$/.test(t)) {
+        call=t; stage=1;
+      }
+      prev=t;
+    }
+    if (dynamic) warn('Dynamic or parameterized declarations skipped. Export a JSON manifest or JUnit XML for expanded cases.');
+    return;
+  } else throw Error('Unsupported file. Export a JSON manifest or JUnit XML.');
+  for (const m of text.matchAll(pattern)) yield {title:m[1],framework:fw,type};
+}
+export async function ingest(files) {
+  const tests=[], warnings=[], seen=new Set();
+  let total=0, count=0;
+  for (const file of files) {
+    if (++count>100) { warnings.push('Stopped at 100 files.'); break; }
+    const path=clean(file?.webkitRelativePath || file?.name);
+    const warn=reason=>warnings.push((path || 'Unnamed file')+': '+reason);
+    if (!path || !Number.isSafeInteger(file.size) || file.size<0 || file.size>MiB) {
+      warn('Invalid file or exceeds 1 MiB.'); continue;
+    }
+    if ((total+=file.size)>8*MiB) {warn('Batch exceeds 8 MiB.');break;}
+    let invalid=0, duplicates=0, added=0;
+    try {
+      const text=await file.text();
+      if (text.length>MiB || text.includes('\0')) throw Error('Expected UTF-8 text');
+      for (const row of cases(path,text,warn)) {
+        const title=clean(row.title), source=clean(row.source)||path;
+        const framework=clean(row.framework,60)||'Manifest';
+        if (!title) {invalid++;continue;}
+        const type=category(clean(row.type,40),framework,source);
+        const key=JSON.stringify([source,title,framework,type]);
+        if (seen.has(key)) {duplicates++;continue;}
+        if (tests.length>=5000) {warn('Stopped at 5,000 tests.');return {tests,warnings};}
+        seen.add(key);
+        let hash=2166136261;
+        for (let i=0;i<key.length;i++) hash=Math.imul(hash^key.charCodeAt(i),16777619);
+        const steps = Array.isArray(row.steps) ? row.steps.slice(0,30).map(s=>clean(s,500)).filter(Boolean) : [];
+        const expected = clean(row.expected,1000);
+        const status = ['passed','failed','skipped','pending'].includes(row.status) ? row.status : 'pending';
+        tests.push({originalId:clean(row.originalId,100),steps,expected,status,id:'spec-'+(hash>>>0).toString(36)+'-'+tests.length,title,framework,source,type});
+        added++;
+      }
+      if (duplicates) warn(duplicates+' duplicate declarations skipped.');
+      if (invalid) warn(invalid+' entries without titles skipped.');
+      if (!added&&!duplicates&&!invalid) warn('No static cases detected. Use JSON or JUnit XML.');
+    } catch(e) {warn(e instanceof SyntaxError?'Invalid JSON':clean(e.message)||'Unable to read file');}
+  }
+  return {tests,warnings};
+}
