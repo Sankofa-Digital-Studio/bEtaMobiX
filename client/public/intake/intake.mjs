@@ -4,10 +4,10 @@ const add=(parent,tag,text)=>{const n=document.createElement(tag);n.textContent=
 let tests=[],visible=[],limit=40;
 function render(){
  const query=el('q').value.toLowerCase(),fw=el('fw').value,status=el('status').value;
- visible=tests.filter(t=>(!status||t.status===status)&&(t.variants||[t]).some(v=>
+ visible=tests.filter(t=>(!status||t.status===status)&&(t.conflicts||[t]).some(v=>
   (!fw||v.framework===fw)&&[v.title,t.source,t.originalId].join(' ').toLowerCase().includes(query)));
  el('stats').textContent=visible.length+' of '+tests.length+' cases · '+visible.filter(t=>t.status==='pending').length+' pending';
- el('save').disabled=!visible.length;
+ el('save').disabled=!visible.length||visible.some(t=>t.incomplete);
  el('more').hidden=visible.length<=limit;
  const list=el('list');list.replaceChildren();
  for(const t of visible.slice(0,limit)){
@@ -16,10 +16,10 @@ function render(){
   add(d,'small',[t.originalId,t.source].filter(v=>v!=='').join(' · '));
   const ol=add(d,'ol','');for(const step of t.steps)add(ol,'li',step);
   if(t.expected)add(d,'p','Expected — '+t.expected);
-  if(t.variants){
+  if(t.conflicts){
    add(d,'strong','Conflicting reports — pending review');
-   for(const report of t.variants)add(d,'p',JSON.stringify(report));
-  }else if(t.framework.toLowerCase()==='manual'){
+   for(const report of t.conflicts)add(d,'p',JSON.stringify(report));
+  }else if(!t.incomplete&&t.framework.toLowerCase()==='manual'){
    const sel=add(d,'select','');sel.setAttribute('aria-label','Record outcome for '+t.title);
    for(const v of ['pending','passed','failed','skipped'])sel.add(new Option(v,v,false,t.status===v));
    sel.onchange=()=>{t.status=sel.value;render()};
@@ -28,7 +28,7 @@ function render(){
 }
 function options(){
  el('fw').replaceChildren(new Option('All frameworks',''));
- for(const fw of new Set(tests.flatMap(t=>(t.variants||[t]).map(v=>v.framework))))el('fw').add(new Option(fw,fw));
+ for(const fw of new Set(tests.flatMap(t=>(t.conflicts||[t]).map(v=>v.framework))))el('fw').add(new Option(fw,fw));
 }
 el('files').onchange=async e=>{
  const field=e.target;field.disabled=true;

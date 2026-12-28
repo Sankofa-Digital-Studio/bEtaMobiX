@@ -33,10 +33,10 @@ function* cases(path, text, warn) {
     if (!Array.isArray(rows)) throw Error('Expected a tests array');
     const defaultFramework=clean(doc.framework,60)||'Manifest';
     const defaultType=clean(doc.type,40);
-    let unsupported=0;
+    let unsupported=0, malformed=0;
     for (let row of rows) {
       if (typeof row === 'string') row = {title:row};
-      const originalId = row?.id ?? '';
+      const originalId = row?.id ?? row?.originalId ?? '';
       const source = row?.source ?? '';
       // Never truncate or coerce an identity into another case's key.
       if ((!Number.isSafeInteger(originalId) && clean(originalId,320)!==originalId)
@@ -45,13 +45,22 @@ function* cases(path, text, warn) {
         continue;
       }
       // Expand one level only. Treat every variant as untrusted input.
-      const reports = Array.isArray(row?.variants) && row.variants.length > 1 ? row.variants : [row];
+      const claims = row?.conflicts ?? row?.variants;
+      if (row && typeof row==='object' && ('conflicts' in row || 'variants' in row)) {
+        if (!Array.isArray(claims) || claims.length<2 ||
+            claims.some(v=>!clean(v?.title) || !['pending','passed','failed','skipped'].includes(v.status))) {
+          malformed++;
+          continue;
+        }
+      }
+      const reports = claims ?? [row];
       for (const report of reports) {
-        yield {originalId,source,title:report?.title ?? report?.name,
+        yield {originalId,source,groupSize:reports.length,title:report?.title ?? report?.name,
           framework:report?.framework ?? defaultFramework,type:report?.type ?? defaultType,
           steps:report?.steps,expected:report?.expected,status:report?.status};
       }
     }
+    if (malformed) warn(malformed+' malformed conflict groups rejected.');
     if (unsupported) warn(unsupported+' unsupported IDs or sources skipped. Use plain text up to 320 characters or a safe integer ID.');
     return;
   }
@@ -117,14 +126,30 @@ function* cases(path, text, warn) {
 export async function ingest(files) {
   const tests=[], warnings=[], seen=new Map();
   let total=0, count=0, reports=0;
+  let truncated=false;
+  function finish() {
+    // Canonicalize once, including on early return at the report limit.
+    for (const t of tests) {
+      if (!t.conflicts) continue;
+      const ordered=t.conflicts.map(v=>[JSON.stringify(v),v]);
+      ordered.sort(([a],[b])=>a<b?-1:a>b?1:0);
+      t.conflicts=ordered.map(([,v])=>v);
+      Object.assign(t,t.conflicts[0],{status:'pending'});
+    }
+    if (truncated) {
+      for (const test of tests) Object.assign(test,{status:'pending',incomplete:true});
+      warnings[warnings.length-1]+=' Incomplete batch. Editing and export disabled. Reimport smaller batches.';
+    }
+    return {tests,warnings};
+  }
   for (const file of files) {
-    if (++count>100) { warnings.push('Stopped at 100 files.'); break; }
+    if (++count>100) { truncated=true; warnings.push('Stopped at 100 files.'); break; }
     const path=clean(file?.webkitRelativePath || file?.name);
     const warn=reason=>warnings.push((path || 'Unnamed file')+': '+reason);
     if (!path || !Number.isSafeInteger(file.size) || file.size<0 || file.size>MiB) {
       warn('Invalid file or exceeds 1 MiB.'); continue;
     }
-    if ((total+=file.size)>8*MiB) {warn('Batch exceeds 8 MiB.');break;}
+    if ((total+=file.size)>8*MiB) {truncated=true;warn('Batch exceeds 8 MiB.');break;}
     let invalid=0, duplicates=0, added=0;
     try {
       const text=await file.text();
@@ -145,14 +170,20 @@ export async function ingest(files) {
         const signature=JSON.stringify(variant);
         const prior=seen.get(key);
         if (prior?.signatures.has(signature)) {duplicates++;continue;}
-        if (reports>=5000) {warn('Stopped at 5,000 tests.');return {tests,warnings};}
+        if (reports>=5000 || (!prior && reports+(row.groupSize||1)>5000)) {
+          // Do not return an accepted claim if its dissent was cut off.
+          if (prior) tests.splice(tests.indexOf(prior.test),1);
+          truncated=true;
+          warn('Stopped at 5,000 tests. Incomplete case omitted. Split the batch and retry.');
+          return finish();
+        }
         reports++;
         if (prior) {
           prior.signatures.add(signature);
-          prior.test.variants ??= [prior.first];
-          prior.test.variants.push(variant);
+          prior.test.conflicts ??= [prior.first];
+          prior.test.conflicts.push(variant);
           prior.test.status='pending';
-          if (prior.test.variants.length===2) warn('Conflicting reports for '+(originalId||title)+' kept pending.');
+          if (prior.test.conflicts.length===2) warn('Conflicting reports for '+(originalId||title)+'. Acceptance pending.');
         } else {
           const test={originalId,source,...variant,id:'spec-'+(hash>>>0).toString(36)+'-'+tests.length};
           seen.set(key,{test,first:variant,signatures:new Set([signature])});
@@ -165,10 +196,11 @@ export async function ingest(files) {
       if (!added&&!duplicates&&!invalid) warn('No static cases detected. Use JSON or JUnit XML.');
     } catch(e) {warn(e instanceof SyntaxError?'Invalid JSON':clean(e.message)||'Unable to read file');}
   }
-  return {tests,warnings};
+  return finish();
 }
 
 export function exportCases(tests) {
+  if (tests.some(t=>t.incomplete)) throw Error('Incomplete batch');
   return {tests:tests.map(({originalId,id,...report})=>({
     ...report, id:originalId==='' ? undefined : originalId
   }))};

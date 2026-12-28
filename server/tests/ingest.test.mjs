@@ -44,14 +44,14 @@ test('S2 conflicting reports retain both claims through export',async()=>{
  assert.equal(tests.length,1);
  assert.equal(tests[0].status,'pending');
  assert.match(warnings.join(' '),/conflict/i);
- assert.deepEqual(tests[0].variants.map(v=>v.status),['passed','failed']);
+ assert.deepEqual(tests[0].conflicts.map(v=>v.status).sort(),['failed','passed']);
  assert.deepEqual((await readRows(exportCases(tests).tests)).tests,tests);
 });
 test('S3 changed content for the same ID requires review',async()=>{
  const {tests}=await readRows([sample,{...sample,title:'Close',steps:['Exit']}]);
  assert.equal(tests.length,1);
  assert.equal(tests[0].status,'pending');
- assert.deepEqual(tests[0].variants[1].steps,['Exit']);
+ assert.deepEqual(tests[0].conflicts.find(v=>v.title==='Close').steps,['Exit']);
 });
 test('S4 numeric, long, absent and textual IDs round trip independently',async()=>{
  const prefix='a'.repeat(100);
@@ -66,4 +66,67 @@ test('S5 invalid identities produce a bounded summary',async()=>{
  assert.equal(tests.length,1);
  assert.equal(warnings.length,1);
  assert.match(warnings[0],/10000 unsupported/);
+});
+const manifest=(rows)=>f('manifest.json',JSON.stringify({tests:rows}));
+const A={id:'EMUI-01',title:'Widget refresh',source:'synthetic/rc6',framework:'Manual',type:'e2e',steps:['Synthetic only'],expected:'Fixture',status:'passed'};
+const B={...A,id:'EMUI-02',status:'pending'};
+function outcomes(result){return result.tests.map(t=>[t.originalId,t.status]).sort()}
+const exportRows=tests=>tests.map(t=>({...t,id:t.originalId||t.id}));
+test('distinct explicit IDs survive identical labels in both orders and export/reimport',async()=>{
+ for(const order of [[A,B],[B,A]]){
+  const imported=await ingest([manifest(order)]);
+  assert.deepEqual(outcomes(imported),[['EMUI-01','passed'],['EMUI-02','pending']]);
+  const reopened=await ingest([manifest(exportRows(imported.tests))]);
+  assert.deepEqual(outcomes(reopened),outcomes(imported));
+  assert.equal(reopened.warnings.length,0);
+ }
+});
+test('exact repeat dedupes but independent explicit IDs from different sources remain distinct',async()=>{
+ const same=await ingest([manifest([A,A])]);
+ assert.equal(same.tests.length,1);assert.match(same.warnings[0],/duplicate/);
+ const scoped=await ingest([manifest([A,{...A,source:'synthetic/other',status:'pending'}])]);
+ assert.equal(scoped.tests.length,2);assert.equal(scoped.warnings.length,0);
+});
+test('same identity with conflicting status is pending in either order and preserves claim variants',async()=>{
+ const dissent={...A,status:'failed'};
+ for(const order of [[A,dissent],[dissent,A]]){
+  const x=await ingest([manifest(order)]);
+  assert.equal(x.tests.length,1);assert.equal(x.tests[0].status,'pending');
+  assert.deepEqual(x.tests[0].conflicts.map(v=>v.status).sort(),['failed','passed']);
+  assert.match(x.warnings.join(' '),/EMUI-01.*Acceptance pending/);
+  const y=await ingest([manifest(exportRows(x.tests))]);
+  assert.equal(y.tests[0].status,'pending');
+  assert.deepEqual(y.tests[0].conflicts,x.tests[0].conflicts);
+ }
+});
+test('same ID with changed expected behaviour also blocks acceptance',async()=>{
+ const x=await ingest([manifest([A,{...A,expected:'Other expectation'}])]);
+ assert.equal(x.tests[0].status,'pending');assert.equal(x.tests[0].conflicts.length,2);
+});
+test('legacy no-ID declaration deduplicates as before',async()=>{
+ const row={title:'Legacy',source:'spec.ts',type:'unit',framework:'Vitest'};
+ const x=await ingest([manifest([row,row])]);
+ assert.equal(x.tests.length,1);assert.match(x.warnings[0],/duplicate/);
+});
+test('reject malformed conflict envelopes before admitting any claim',async()=>{
+ for (const conflicts of [[sample],[sample,{status:'failed'}],null]) {
+  const result=await readRows([{...sample,conflicts}]);
+  assert.equal(result.tests.length,0);
+  assert.match(result.warnings.join(),/malformed/);
+ }
+});
+test('report limit cannot split an explicit conflict into a pass',async()=>{
+ const fill=Array.from({length:4999},(_,i)=>String(i));
+ const dissent={...sample,status:'failed'};
+ for (const rows of [[...fill,{...sample,conflicts:[sample,dissent]}],[sample,...fill,dissent]]) {
+  const result=await readRows(rows);
+  assert.ok(!result.tests.some(t=>t.originalId==='A'));
+  assert.match(result.warnings.join(),/Incomplete/);
+ }
+});
+test('dissent beyond truncation cannot leave an exportable pass',async()=>{
+ const {tests}=await readRows([sample,...Array.from({length:5000},(_,i)=>String(i)),{...sample,status:'failed'}]);
+ assert.equal(tests[0].status,'pending');
+ assert.ok(tests[0].incomplete);
+ assert.throws(()=>exportCases(tests),/Incomplete/);
 });
