@@ -31,11 +31,28 @@ function* cases(path, text, warn) {
     const doc = JSON.parse(text);
     const rows = Array.isArray(doc) ? doc : doc?.tests;
     if (!Array.isArray(rows)) throw Error('Expected a tests array');
+    const defaultFramework=clean(doc.framework,60)||'Manifest';
+    const defaultType=clean(doc.type,40);
+    let unsupported=0;
     for (let row of rows) {
       if (typeof row === 'string') row = {title:row};
-      yield {originalId:row?.id,title: row?.title ?? row?.name, framework: row?.framework ?? doc.framework ?? 'Manifest',
-        type: row?.type ?? doc.type, source: row?.source, steps: row?.steps, expected: row?.expected, status: row?.status};
+      const originalId = row?.id ?? '';
+      const source = row?.source ?? '';
+      // Never truncate or coerce an identity into another case's key.
+      if ((!Number.isSafeInteger(originalId) && clean(originalId,320)!==originalId)
+          || clean(source)!==source) {
+        unsupported++;
+        continue;
+      }
+      // Expand one level only. Treat every variant as untrusted input.
+      const reports = Array.isArray(row?.variants) && row.variants.length > 1 ? row.variants : [row];
+      for (const report of reports) {
+        yield {originalId,source,title:report?.title ?? report?.name,
+          framework:report?.framework ?? defaultFramework,type:report?.type ?? defaultType,
+          steps:report?.steps,expected:report?.expected,status:report?.status};
+      }
     }
+    if (unsupported) warn(unsupported+' unsupported IDs or sources skipped. Use plain text up to 320 characters or a safe integer ID.');
     return;
   }
   if (/\.xml$/i.test(path)) {
@@ -98,8 +115,8 @@ function* cases(path, text, warn) {
   for (const m of text.matchAll(pattern)) yield {title:m[1],framework:fw,type};
 }
 export async function ingest(files) {
-  const tests=[], warnings=[], seen=new Set();
-  let total=0, count=0;
+  const tests=[], warnings=[], seen=new Map();
+  let total=0, count=0, reports=0;
   for (const file of files) {
     if (++count>100) { warnings.push('Stopped at 100 files.'); break; }
     const path=clean(file?.webkitRelativePath || file?.name);
@@ -117,16 +134,30 @@ export async function ingest(files) {
         const framework=clean(row.framework,60)||'Manifest';
         if (!title) {invalid++;continue;}
         const type=category(clean(row.type,40),framework,source);
-        const key=JSON.stringify([source,title,framework,type]);
-        if (seen.has(key)) {duplicates++;continue;}
-        if (tests.length>=5000) {warn('Stopped at 5,000 tests.');return {tests,warnings};}
-        seen.add(key);
+        const originalId=row.originalId ?? '';
+        const key=JSON.stringify(originalId!=='' ? [source,originalId] : [source,title,framework,type]);
         let hash=2166136261;
         for (let i=0;i<key.length;i++) hash=Math.imul(hash^key.charCodeAt(i),16777619);
         const steps = Array.isArray(row.steps) ? row.steps.slice(0,30).map(s=>clean(s,500)).filter(Boolean) : [];
         const expected = clean(row.expected,1000);
         const status = ['passed','failed','skipped','pending'].includes(row.status) ? row.status : 'pending';
-        tests.push({originalId:clean(row.originalId,100),steps,expected,status,id:'spec-'+(hash>>>0).toString(36)+'-'+tests.length,title,framework,source,type});
+        const variant={title,framework,type,steps,expected,status};
+        const signature=JSON.stringify(variant);
+        const prior=seen.get(key);
+        if (prior?.signatures.has(signature)) {duplicates++;continue;}
+        if (reports>=5000) {warn('Stopped at 5,000 tests.');return {tests,warnings};}
+        reports++;
+        if (prior) {
+          prior.signatures.add(signature);
+          prior.test.variants ??= [prior.first];
+          prior.test.variants.push(variant);
+          prior.test.status='pending';
+          if (prior.test.variants.length===2) warn('Conflicting reports for '+(originalId||title)+' kept pending.');
+        } else {
+          const test={originalId,source,...variant,id:'spec-'+(hash>>>0).toString(36)+'-'+tests.length};
+          seen.set(key,{test,first:variant,signatures:new Set([signature])});
+          tests.push(test);
+        }
         added++;
       }
       if (duplicates) warn(duplicates+' duplicate declarations skipped.');
@@ -135,4 +166,10 @@ export async function ingest(files) {
     } catch(e) {warn(e instanceof SyntaxError?'Invalid JSON':clean(e.message)||'Unable to read file');}
   }
   return {tests,warnings};
+}
+
+export function exportCases(tests) {
+  return {tests:tests.map(({originalId,id,...report})=>({
+    ...report, id:originalId==='' ? undefined : originalId
+  }))};
 }
