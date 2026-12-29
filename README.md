@@ -11,7 +11,7 @@
 
 ## Wireless acceptance testing
 
-Start in [Studio](https://b-eta-mobi-x.vercel.app/). Choose an app and select **Start wireless testing**. Studio carries the app and task into [protected UAT](https://b-eta-mobi-x-uat.vercel.app/). The UAT domain follows the `sankofa/wireless-qa` branch. Production has no wireless session storage.
+Start in [Studio](https://b-eta-mobi-x.vercel.app/). Choose an app and select **Start wireless testing**. Studio carries the app and task into [protected UAT](https://b-eta-mobi-x-git-preview-sanfoka-digital.vercel.app/). The protected UAT address follows `preview`. Use [Nova 10 on one phone](/nova10/index.html) for RC6 without an operator. The checklist verifies the supplied test APK hash locally, keeps synthetic results on the phone and exports manual JSON. Only the paired workflow uses the server relay. Production has no wireless session storage.
 
 - **Organiser** · Read the expected result, enter the private operator key and create one invitation per tester. Keep the tab open. After the tester joins, send the request.
 - **Tester** · Open the private invitation on a phone or computer. You may need UAT sign-in. Check the app and task before joining. Approve or decline, try the app in a new tab and return to report the outcome. You never need the operator key.

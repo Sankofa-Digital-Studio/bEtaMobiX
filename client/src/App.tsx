@@ -628,7 +628,7 @@ export default function App() {
             <span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-cyan-400 text-xs font-black text-slate-950">βX</span>
             <span>bEtaMobiX <span className="hidden sm:inline font-normal text-slate-400">QA Studio</span></span>
           </button>
-          {location.hostname === "b-eta-mobi-x-uat.vercel.app" && <span className="text-xs font-bold text-amber-300">UAT</span>}
+          {location.hostname === "b-eta-mobi-x-git-preview-sanfoka-digital.vercel.app" && <span className="text-xs font-bold text-amber-300">UAT</span>}
           {tab !== "home" && <>
             <button type="button" onClick={openNavDrawer} aria-label="Open Workspace Navigation"
               className="order-2 grid shrink-0 size-11 place-items-center rounded-xl border border-slate-700 text-cyan-100 lg:hidden">
@@ -804,6 +804,7 @@ export default function App() {
                 <h2 className="text-lg font-semibold">Test with someone on another device</h2>
                 <p className="text-sm text-slate-300">{taskFor(activeAppId).title}</p>
                 <p className="text-sm text-slate-300">Send one invitation from a phone or computer. The tester follows the steps and reports what happened. No cable or shared Wi-Fi needed.</p>
+                {activeAppId === "repo-pulse" && <a className="block rounded-xl bg-cyan-300 px-3 py-3 text-center font-semibold text-slate-950" href="/nova10/index.html">Test on this phone</a>}
                 <button disabled={loadingApp} onClick={() => handleSelectTab("wireless")} className="w-full rounded-xl border border-cyan-500 px-3 font-semibold text-cyan-200">Start wireless testing</button>
                 <p className="text-xs text-slate-400">Opens in the protected UAT workspace. If someone invited you, open their invitation instead.</p>
               </section>

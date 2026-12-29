@@ -63,7 +63,7 @@ function makeSampleRun() {
   };
 }
 
-test("appsRegistry stages all 8 Sankofa PWAs and enforces URL allowlist", () => {
+test("appsRegistry stages all 9 Sankofa PWAs and enforces URL allowlist", () => {
   const summaries = listAppSummaries();
   const ids = summaries.map((a) => a.id);
   const stagedIds = new Set([
@@ -72,6 +72,7 @@ test("appsRegistry stages all 8 Sankofa PWAs and enforces URL allowlist", () => 
     "sankofa-water-pwa",
     "well-of-christ",
     "career-bud",
+    "repo-pulse",
   ]);
   assert.deepEqual(ids, [
     "umk-commercial",
@@ -82,6 +83,7 @@ test("appsRegistry stages all 8 Sankofa PWAs and enforces URL allowlist", () => 
     "sankofa-water-pwa",
     "well-of-christ",
     "career-bud",
+    "repo-pulse",
   ]);
   for (const id of ids) {
     const app = getAppById(id);

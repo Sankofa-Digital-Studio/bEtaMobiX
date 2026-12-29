@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Repo Pulse RC6 • Phone acceptance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e6f4ff;background:#0b1420;font:16px/1.55 system-ui,sans-serif}
+main{max-width:670px;margin:auto;padding:24px 16px 60px}h1{line-height:1.15;letter-spacing:-.04em;font-size:clamp(30px,8vw,44px);margin:16px 0 8px}h2{font-size:20px;margin:10px 0}
+small,p{color:#bfcfdd}p{margin:8px 0 14px}small{display:block}b,a,.good{color:#70ebd9}a{display:inline-block;padding:12px 0}
+section,details{margin:14px 0;padding:16px;border-radius:14px;background:#132336;border:1px solid #2b4258;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;max-width:100%;min-height:48px;border-radius:9px;padding:10px;color:inherit;background:#0e1927;border:1px solid #59718a}
+input,select,textarea{display:block;width:100%;margin:6px 0 12px}input[type=checkbox]{display:inline;width:22px;min-height:22px;vertical-align:middle;margin:8px 6px 8px 0}
+button{font-weight:650;background:#76ebdf;color:#06232b;cursor:pointer;margin:4px 0}button:disabled{opacity:.55}summary{font-weight:650;cursor:pointer;min-height:48px}
+:focus-visible{outline:3px solid #ffde91;outline-offset:2px}progress{width:100%;accent-color:#76ebdf}.warn{color:#ffdb90}code{font-size:13px;overflow-wrap:anywhere}
+</style></head>
+<body><main>
+<b>bEtaMobiX　/　WIRELESS UAT</b>
+<h1>Repo Pulse RC6</h1>
+<p>Huawei nova 10 · EMUI 13 target · One phone</p>
+<p>Use the synthetic demo only. This checklist does not control your phone. It keeps your entries in this browser. Export before a restart or changing browsers. No operator or private account is needed for the widget demo.</p>
+<noscript>Open this page in a browser with JavaScript enabled.</noscript>
+<section>
+<h2>1　Verify the download</h2>
+<p>Save Repo-Pulse-RC6-UAT.apk from the private handoff. Choose it below before installing. The file stays on your phone.</p>
+<label>Choose the APK<input type="file" id="apk"></label>
+<div role="status" id="match" class="warn">Waiting for the RC6 UAT file.</div>
+<details><summary>Expected SHA-256</summary><code id="hash"></code></details>
+<p id="install" hidden>Open the same verified file from Downloads. Check for Repo Pulse RC6 UAT. Stop on any warning about a conflicting installation or an unsafe file. Do not remove another app. The widget has no launcher icon.</p>
+</section>
+<section><h2>2　Prepare the phone</h2>
+<label>Model, EMUI, launcher grid and browser version<input maxlength="120" id="device" placeholder="Record actual details"></label>
+<label><input id="real" type="checkbox"> I am testing on a physical nova 10.</label>
+<p>Never include account details, passwords, pairing codes or private scans. Use synthetic observations only.</p>
+<button id="scan">Save two-repository scan</button> <button id="bad">Save invalid scan</button>
+<a id="web" href="https://sankofa-repo-pulse-pf0vp1qp1-ohhttooexcivs-projects.vercel.app/" target="_blank" rel="noopener noreferrer">Open the protected RC6 web preview ↗</a>
+<small>If preview access is unavailable, leave the web checks blocked. Sign in only to the hosting provider if needed. No GitHub scan is required.</small>
+</section>
+<h2>3　Record what happened</h2>
+<p id="totals" role="status"></p><progress max="8" value="0" aria-label="Manual passes" id="bar"></progress>
+<small id="saved" role="status"></small><small id="offline"></small>
+<div id="list"></div>
+<section><h2>4　Keep your evidence</h2>
+<p>Download all eight outcomes with their timestamps. Unobserved and blocked cases stay pending in Studio. Every pass is a tester report and needs review.</p>
+<button id="export">Export JSON</button> <button id="clear">New run</button>
+<small id="file" role="status"></small></section>
+</main><script src="./phone.js"></script></body></html>

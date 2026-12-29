@@ -319,6 +319,21 @@ export const APPS_REGISTRY = [
     proxyBootstrap: null,
     audit: null,
   },
+  {
+    id: "repo-pulse",
+    name: "Repo Pulse RC6",
+    version: "2.1.0-rc.6",
+    client: "Sankofa Digital",
+    status: "STAGED_IN_PILOT_STORE",
+    auditState: "STAGED",
+    category: "Developer tools",
+    liveUrl: "https://sankofa-repo-pulse-pf0vp1qp1-ohhttooexcivs-projects.vercel.app/",
+    localPreviewUrl: null, repoPath: null, webPath: null, branch: "preview",
+    routes: [{id:"home", label:"Synthetic board", path:"/"}],
+    quickRoutes: [], suites: ["a11y","routing","qa"],
+    capabilities: {multiFaceDisguise:false,customCypressCompiler:false,stealthManifestCheck:false},
+    manifestForbiddenTokens: [], proxyBootstrap: null, audit: null,
+  },
 ];
 
 const APP_MAP = new Map(APPS_REGISTRY.map((app) => [app.id, app]));

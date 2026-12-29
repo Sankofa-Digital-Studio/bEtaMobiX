@@ -65,7 +65,7 @@ export function registerBrowserRelay(app, options = {}) {
   const settings = options.settings || process.env;
   const now = options.now || Date.now;
   const origin = settings.BETAMOBIX_BROWSER_ORIGIN ||
-    (settings.VERCEL_ENV === "preview" && settings.VERCEL_GIT_COMMIT_REF === "sankofa/wireless-qa" ? "https://b-eta-mobi-x-uat.vercel.app" : "") ||
+    (settings.VERCEL_ENV === "preview" && settings.VERCEL_GIT_COMMIT_REF === "preview" ? "https://b-eta-mobi-x-git-preview-sanfoka-digital.vercel.app" : "") ||
     (settings.VERCEL_ENV === "preview" && settings.VERCEL_URL ? "https://" + settings.VERCEL_URL : "");
   const admission = settings.BETAMOBIX_BROWSER_ADMISSION;
   const local = !settings.VERCEL && settings.BETAMOBIX_BROWSER_MEMORY === "1";

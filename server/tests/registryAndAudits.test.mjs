@@ -21,7 +21,7 @@ import {
 } from "../reportGenerator.mjs";
 
 const AUDITED_IDS = ["umk-commercial", "senatla-ops-qa", "sankofa-computelab"];
-const STAGED_IDS = ["bridge5", "sankofa-aplus-mastery", "sankofa-water-pwa", "well-of-christ", "career-bud"];
+const STAGED_IDS = ["bridge5", "sankofa-aplus-mastery", "sankofa-water-pwa", "well-of-christ", "career-bud", "repo-pulse"];
 
 test("all audited apps maintain consistent metadata, KPI bounds, personas, and unique UAT IDs", () => {
   const audited = APPS_REGISTRY.filter((app) => app.auditState === "AUDITED");
@@ -70,12 +70,12 @@ test("senatla-ops-qa qa-coverage KPI matches its 23 UAT checks (BR01-BR15 + 8 SO
   assert.equal(sopsIds.length, 8);
 });
 
-test("all 5 unaudited/staged apps return safe STAGED payloads and full stagedApps list", () => {
+test("all 6 unaudited/staged apps return safe STAGED payloads and full stagedApps list", () => {
   const staged = APPS_REGISTRY.filter((app) => app.auditState === "STAGED");
   assert.deepEqual(staged.map((a) => a.id), STAGED_IDS);
 
   const expectedTotal = listAppSummaries().length;
-  assert.equal(expectedTotal, 8);
+  assert.equal(expectedTotal, 9);
 
   for (const id of STAGED_IDS) {
     const payload = resolveAppAuditPayload(id);

@@ -86,3 +86,24 @@ test("sessions expire after thirty minutes and Vercel cannot use process-local m
   const hosted = await start(t, { VERCEL: "1" });
   await hosted.send("create", { admission }, 503);
 });
+
+test("RC6 pins its web preview and requires consent before reporting",async t=>{
+  const {send}=await start(t);
+  const appId="repo-pulse";
+  const {id,operator,invite}=await send("create",{admission,appId},201);
+  const owner={id,secret:(await send("pair",{id,secret:invite,appId})).owner};
+  const desk={id,secret:operator,appId,action:"launch"};
+  await send("request",{...desk,url:"https://example.invalid"},400);
+  await send("request",desk);
+  const {command}=await send("poll",owner);
+  assert.equal(command.url,"https://sankofa-repo-pulse-pf0vp1qp1-ohhttooexcivs-projects.vercel.app/");
+  const reply={...owner,commandId:command.id};
+  await send("opened",reply,409);
+  await send("claim",{...reply,approve:true});
+  await send("finish",{...reply,ok:true},409);
+  await send("opened",reply);
+  await send("finish",{...reply,ok:true});
+  assert.equal((await send("poll",desk)).command.ok,true);
+  await send("revoke",owner);
+  await send("poll",desk,410);
+});

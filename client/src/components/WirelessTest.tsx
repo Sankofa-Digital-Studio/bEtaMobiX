@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AuditPayload } from "../types";
 import { loadData } from "../interaction";
 
-const UAT = "https://b-eta-mobi-x-uat.vercel.app";
+const UAT = "https://b-eta-mobi-x-git-preview-sanfoka-digital.vercel.app";
 export function wirelessHref(id: string) {
   const local = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
   return (local || location.origin === UAT ? "" : UAT) + "/?view=wireless&app=" + encodeURIComponent(id);
@@ -43,6 +43,11 @@ const tasks: Record<string, {title:string; step:string; expected:string}> = {
     title: "Open the Well of Christ Reading Room",
     step: "Open the start page and check the devotional reading navigation. Do not open protected leadership controls.",
     expected: "The reading room loads cleanly and is easy to browse on mobile."
+  },
+  "repo-pulse": {
+    title: "Check the Repo Pulse RC6 sample",
+    step: "Choose Open sample board. Search for Verify offline recovery. Keep private repositories closed.",
+    expected: "One matching task appears. Record widget results separately."
   },
   "career-bud": {
     title: "Open Career Bud home",

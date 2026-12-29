@@ -37,6 +37,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/nova10/")) return; // Separate offline checklist scope.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws")) return;
 
   if (request.mode === "navigate") {
