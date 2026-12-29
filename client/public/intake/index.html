@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Test intake · bEtaMobiX</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;padding:5vw 20px;background:#0b1420;color:#eff6ff;font:16px/1.55 system-ui}header,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}a,strong{color:#64ebdc}h1{font-size:clamp(30px,6vw,52px);letter-spacing:-.05em;margin:36px 0 8px}p,small{color:#b1c6d8}input,select,button{font:inherit;max-width:100%;padding:10px;border:1px solid #42576e;border-radius:9px;background:#172537;color:inherit}button{cursor:pointer;background:#76ebdf;color:#06232b;font-weight:650}button:disabled{opacity:.45}article{background:#122131;padding:20px;border:1px dashed #59768e;border-radius:14px;margin:24px 0}details{border-top:1px solid #293949;padding:16px 0;overflow-wrap:anywhere}summary{cursor:pointer}small{display:block;margin:6px 0}#warnings{white-space:pre-wrap;color:#ffcf89}#stats{margin:24px 0;font-weight:600}select{margin:6px 0}
+</style>
+<header><strong>bEtaMobiX / QA Studio</strong><a href="/">Return to Studio</a></header>
+<h1>Import test cases</h1>
+<p>Choose specs, a JUnit XML report or a JSON test manifest. Files stay in this tab. Uploaded code never runs here.</p>
+<article><input aria-label="Test files" type="file" multiple id="files"><small>Up to 100 files · 1 MB each · 8 MB total. Each selection replaces the current session.</small>
+<small>For dynamically generated tests, use a report from the original runner. Imported results are unverified.</small></article>
+<section><input type="search" placeholder="Find a case" aria-label="Find a case" id="q"><select aria-label="Framework" id="fw"></select><select aria-label="Status" id="status"><option value="">All results</option><option>pending</option><option>failed</option><option>passed</option><option>skipped</option></select><button id="save" disabled>Export filtered cases</button></section>
+<div id="warnings"></div><div role="status" id="stats"></div><div id="list"></div><button id="more" hidden>Show more</button>
+<script type="module" src="./intake.mjs"></script></html>
