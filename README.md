@@ -63,6 +63,34 @@ Open `http://127.0.0.1:4170` locally or scan the LAN / tunnel QR code shown unde
 
 ---
 
+## Reproduce the Studio evidence checks
+
+Use Node 22 in an isolated checkout with no phones attached. Use the current lockfile. In the first terminal run
+
+```sh
+npm ci
+npx cypress install
+npm test
+npm run build
+npm start
+```
+
+Wait for http://127.0.0.1:4170 then run the following from the same directory in a second terminal.
+
+```sh
+npx cypress run --e2e
+npx cypress run --component
+node scripts/check-evidence-runner.mjs
+```
+
+Stop at the first nonzero exit and retain the failing spec, viewport, timestamp and commit. Stop the local server with Ctrl+C when finished. No Cypress Cloud key or recording flag is needed.
+
+- [Node checks](server/tests) cover the evidence rules, including stale, malformed, missing and ambiguous captures. A failed runner cannot pass on screenshots alone.
+- [Studio checks](.github/workflows/cypress.yml) exercise navigation with a stubbed target and component states including consent. They do not establish a hosted learner outcome.
+- [The isolated runner](scripts/check-evidence-runner.mjs) uses synthetic loopback content and checks eight captures across 360×800 and 390×844. These are simulated viewports. Record physical Android and iPhone results separately with OS, browser, build, interruption and recovery evidence.
+
+For a review, link both Actions runs for the same commit and record pass, fail or untested for each group. [Issue #6](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/issues/6) tracks the workflow.
+
 ## Governance & Documentation
 
 - [Architecture Overview](docs/ARCHITECTURE.md)

@@ -873,6 +873,7 @@ export default function App() {
             )}
             {visitedTabs.has("custom") && (
               <TabPanelSlot active={tab === "custom"}>
+                <a href="/intake/index.html" target="_blank" rel="noopener noreferrer" className="inline-flex px-4 py-3 text-cyan-300 underline">Import test cases</a>
                 <CustomTestStudioView
                   key={`custom-${audit.appId}`}
                   audit={audit}
