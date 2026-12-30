@@ -31,12 +31,12 @@ function options(){
  for(const fw of new Set(tests.flatMap(t=>(t.conflicts||[t]).map(v=>v.framework))))el('fw').add(new Option(fw,fw));
 }
 el('files').onchange=async e=>{
- const field=e.target;field.disabled=true;
+ const field=e.target;field.disabled=true;el('receive').disabled=true;el('receipt').textContent='';el('login').hidden=true;
  try{
   const result=await ingest(field.files);tests=result.tests;
   el('warnings').textContent=result.warnings.join('\n');
   limit=40;el('q').value=el('status').value='';options();render();
- }finally{field.value='';field.disabled=false}
+ }finally{field.value='';field.disabled=false;el('receive').disabled=false}
 };
 for(const id of ['q','fw','status'])el(id).oninput=()=>{limit=40;render()};
 el('more').onclick=()=>{limit+=40;render()};
@@ -47,3 +47,18 @@ el('save').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 options();render();
+import {claim} from './pulse.mjs';
+el('receive').onclick=async()=>{
+ const code=el('pulse-code').value;el('pulse-code').value='';
+ el('files').disabled=el('receive').disabled=true;
+ el('receipt').textContent='Checking code…';
+ try{
+  const data=await claim(code);
+  tests=data.tests;limit=40;el('q').value=el('status').value='';options();render();
+  el('warnings').textContent='';
+  el('receipt').textContent=data.project+' · '+tests.length+' pending cases';
+  el('login').href='https://sankofa-repo-pulse.vercel.app/#repo='+encodeURIComponent(data.project);
+  el('login').hidden=false;
+ }catch{el('receipt').textContent='Transfer failed. Check the service and request a fresh code. Previous cases kept.'}
+ finally{el('files').disabled=el('receive').disabled=false}
+};
