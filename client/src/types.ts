@@ -64,6 +64,7 @@ export interface AppSummary {
   liveUrl: string;
   url: string;
   localPreviewUrl: string | null;
+  evidencePreviewUrl?: string;
   routes: RoutePreset[];
   quickRoutes: QuickRouteChip[];
   suites: string[];

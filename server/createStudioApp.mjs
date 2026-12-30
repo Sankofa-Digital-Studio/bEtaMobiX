@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import express from "express";
 import {
   DEFAULT_APP_ID,
@@ -276,7 +277,7 @@ export function createStudioApp(adapter) {
     }
 
     const run = {
-      id: `run-${Date.now()}`,
+      id: `run-${Date.now()}-${randomUUID()}`,
       appId: appProfile.id,
       suites: [
         ...(customTest.executionMode !== "vitest_only"
@@ -329,6 +330,9 @@ export function createStudioApp(adapter) {
       return res.status(404).json({ error: `Unknown appId "${appId}".` });
     }
 
+    if (testMode && (adapter.runtimeMode === "vercel-cloud" || targetMode !== "emulated")) {
+      return res.status(422).json({error:"Screenshot evidence requires the local Studio viewport runner. Use Device Lab for hardware."});
+    }
     const allowedSuites = new Set(appProfile.suites);
     const validSuites = (Array.isArray(suites) ? suites : []).filter((s) => allowedSuites.has(s));
     if (validSuites.length === 0 && !testMode) {
@@ -355,8 +359,11 @@ export function createStudioApp(adapter) {
       return res.status(422).json({ error: "Choose a web page to run checks. Manifest, service worker and API links are for inspection only." });
     }
 
+    if (testMode && appProfile.evidencePreviewUrl && urlCheck.url.href !== appProfile.evidencePreviewUrl) {
+      return res.status(422).json({error:"Use the registered local-practice preview for screenshot evidence."});
+    }
     const run = {
-      id: `run-${Date.now()}`,
+      id: `run-${Date.now()}-${randomUUID()}`,
       appId: appProfile.id,
       suites: testMode
         ? Array.from(new Set([...validSuites, "test-mode-evidence"]))
@@ -371,7 +378,7 @@ export function createStudioApp(adapter) {
           : targetMode,
       targetUrl: urlCheck.url.toString(),
       deviceSerial,
-      scenario: testMode ? `${scenario} [Test Mode Dual-Device Evidence]` : scenario,
+      scenario: testMode ? `${scenario} [Simulated viewport evidence]` : scenario,
       triggeredFrom:
         req.headers.origin ||
         (adapter.runtimeMode === "vercel-cloud" ? "Vercel Cloud Console" : req.ip),
