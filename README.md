@@ -100,3 +100,13 @@ For a review, link both Actions runs for the same commit and record pass, fail o
 - [Support & Troubleshooting](SUPPORT.md)
 - [Changelog](CHANGELOG.md)
 - [MIT License](LICENSE)
+
+## Run the 1.4 review build independently
+
+Use Node 22 and the checked-in lockfile. Run `npm ci`, `npm test`, `npm run build` and `npm start`. Bind HOST to 127.0.0.1 for loopback-only use. GET /api/studio/info should return the manifest version and local-host or vercel-cloud. Verify the cloud build separately on the preview.
+
+Local ComputeLab source tests require a trusted checkout. Set COMPUTELAB_ROOT to its absolute directory before starting Studio and install that checkout's dependencies separately. Without that setting, local checkout tests are unavailable. The synthetic evidence runner and hosted practice handoff work independently. Do not set a workstation path on Vercel.
+
+Keep local server/data backups private. The hosted adapter uses temporary memory and browser storage. Neither Git nor deployments provide a backup of browser profiles. Use the report export controls before clearing site data. The offline shell requires connectivity to restore app data. Reconnect and select Retry.
+
+The review build includes PR #7's evidence checks and main's wireless QA work. For a release, require passing build and Cypress jobs on the same commit, verify the preview version, preserve prior notices and obtain separate approval for production and tagging.

@@ -367,8 +367,8 @@ export const SANKOFA_COMPUTELAB_AUDIT = {
   client: "Sankofa Digital",
   liveUrl: "https://nated-compu-lab.vercel.app/",
   localPreviewUrl: null,
-  repoPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
-  webPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
+  repoPath: null,
+  webPath: null,
   branch: "main",
   summaryKpis: [
     {

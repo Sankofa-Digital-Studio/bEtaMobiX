@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -91,6 +92,10 @@ test("appsRegistry stages all 9 Sankofa PWAs and enforces URL allowlist", () => 
       assert.equal(app.webPath, null);
       assert.equal(app.auditState, "STAGED");
       assert.equal(app.audit, null);
+    } else if (id === "sankofa-computelab") {
+      assert.equal(app.webPath, process.env.COMPUTELAB_ROOT?.trim() ? resolve(process.env.COMPUTELAB_ROOT.trim()) : null);
+      assert.equal(resolveAppAuditPayload(id).webPath, null);
+      assert.equal(resolveAppAuditPayload(id).repoPath, null);
     } else {
       assert.ok(app.webPath, `${id} should have a local webPath staged`);
       assert.equal(app.auditState, "AUDITED");
