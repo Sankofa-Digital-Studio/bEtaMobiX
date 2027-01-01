@@ -2,7 +2,7 @@ name: _bEtaMobiX CI Build & Verification Gate
 
 on:
   push:
-    branches: ["dev", "preview", "main"]
+    branches: ["dev", "preview", "main", "integration/betamobix-1.4-rc1"]
   pull_request:
     branches: ["dev", "preview", "main"]
 

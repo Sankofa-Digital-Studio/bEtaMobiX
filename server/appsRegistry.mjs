@@ -1,6 +1,9 @@
+import { resolve } from "node:path";
 import { SANKOFA_COMPUTELAB_AUDIT, SENATLA_OPS_QA_AUDIT, UMK_COMMERCIAL_AUDIT } from "./auditData.mjs";
 
 export const DEFAULT_APP_ID = "umk-commercial";
+
+const computeLabRoot = process.env.COMPUTELAB_ROOT?.trim() ? resolve(process.env.COMPUTELAB_ROOT.trim()) : null;
 
 const UMK_MANIFEST_FORBIDDEN_TOKENS = [
   "covert_sos",
@@ -94,8 +97,8 @@ export const APPS_REGISTRY = [
       "https://sankofa-computelab-git-fix-cl-01-4261a1-ohhttooexcivs-projects.vercel.app/",
     ],
     localPreviewUrl: null,
-    repoPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
-    webPath: "C:/Users/thoso/Documents/ChatGPT/ComputeLab",
+    repoPath: computeLabRoot,
+    webPath: computeLabRoot,
     branch: "main",
     routes: [
       { id: "overview", label: "Overview", path: "/#overview" },

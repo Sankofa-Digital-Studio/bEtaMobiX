@@ -1,3 +1,4 @@
+import { studioVersion } from "./studioVersion.mjs";
 import { runStudioEvidence } from "./studioEvidence.mjs";
 import express from "express";
 import http from "node:http";
@@ -660,13 +661,14 @@ async function executeCustomRun(run, customTest, appProfile) {
 const app = createStudioApp({
   runtimeMode: "local-host",
   getStudioInfo(req) {
-    const lan = getLanAddresses();
+    // A loopback-only listener cannot be reached over a LAN.
+    const lan = HOST === "127.0.0.1" ? [] : getLanAddresses();
     const primaryLan = lan[0]?.address || "127.0.0.1";
     const reqHost = (req.headers.host || `127.0.0.1:${PORT}`).split(":")[0];
     return {
       runtimeMode: "local-host",
       studioName: "_bEtaMobiX Studio",
-      version: "1.3.0",
+      version: studioVersion,
       port: PORT,
       previewPort: PREVIEW_PORT,
       localUrl: `http://127.0.0.1:${PORT}`,

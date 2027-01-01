@@ -1,6 +1,6 @@
 {
   "name": "betamobix-studio",
-  "version": "1.0.0",
+  "version": "1.4.0-rc.1",
   "private": true,
   "type": "module",
   "description": "_bEtaMobiX — Smart Multi-Device PWA Testing Studio, Multiperspective Peer Review & Remote ADB/iOS QA Runner",

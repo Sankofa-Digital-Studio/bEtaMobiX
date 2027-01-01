@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0-rc.1] - Candidate for review
+
+### Changed
+- Validate screenshot pairs for the current run and reject failed runs, malformed images and missing or ambiguous captures.
+- Restrict screenshot evidence to the local emulated runner. Unsupported cloud and hardware requests return HTTP 422.
+- Exercise ComputeLab handoffs in simulated viewports and test consent and status components.
+- Read the Studio version from package.json in both the local and cloud adapters.
+
+## [1.3.0] - 2026-12-24
+
+Deployment record (SAST) for [170a1964](https://github.com/Sankofa-Digital-Studio/bEtaMobiX/commit/170a1964a7ba1d73cea328a6f17ec05aa15e683f).
+The deployed code reports 1.3.0. No corresponding Git tag or GitHub Release was found on 24 December 2026.
+
 ### Added
 - Guided wireless tests with app-specific instructions, private invitations and a protected UAT workspace.
 
